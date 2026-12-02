@@ -229,7 +229,7 @@ private fun NovaRoot() {
                 serverOnline = true
                 try {
                     @Suppress("DEPRECATION")
-                    val installedVersion = packageManager.getPackageInfo(context.packageName, 0).versionCode
+                    val installedVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionCode
                     val release = JSONObject(novaRequest("/api/app-update?versionCode=" + installedVersion))
                     if (release.optBoolean("available")) { updateInfo = release; showUpdateDialog = true }
                 } catch (_: Exception) { }
