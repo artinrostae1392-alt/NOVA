@@ -289,7 +289,11 @@ private fun NovaRoot() {
 
     MaterialTheme(colorScheme = scheme) {
         if (token == null) {
-            AuthScreen(me, { me = it }, displayName, { displayName = it }, phoneNumber, { phoneNumber = it }, password, { password = it }, register, { register = it }, busy, notice, {
+            AuthScreen(me, { me = it }, displayName, { displayName = it }, phoneNumber, { phoneNumber = it }, password, { password = it }, register, { register = it }, busy, notice, serverUrl, { serverUrl = it }, { raw ->
+                val normalized = raw.trim().trimEnd('/')
+                if (!(normalized.startsWith("http://") || normalized.startsWith("https://"))) notice = "نشانی سرور باید با http:// یا https:// شروع شود"
+                else { serverUrl = normalized; NOVA_API = normalized; prefs.edit().putString("server_url", normalized).apply(); notice = "نشانی سرور ذخیره شد" }
+            }, {
                 if (me.isBlank() || password.isBlank() || (register && displayName.isBlank())) { notice = "نام کاربری، نام نمایشی و گذرواژه را وارد کن"; return@AuthScreen }
                 busy = true
                 scope.launch {
@@ -451,7 +455,7 @@ private fun NovaRoot() {
 }
 
 @Composable
-private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, onSubmit: () -> Unit) {
+private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, serverUrl: String, onServerUrlChange: (String) -> Unit, onSaveServerUrl: (String) -> Unit, onSubmit: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Canvas), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(86.dp).background(Teal, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
@@ -464,6 +468,8 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayNa
             Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = White)) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Text(if (register) "ساخت حساب جدید" else "خوش برگشتی", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    OutlinedTextField(serverUrl, onServerUrlChange, Modifier.fillMaxWidth(), label = { Text("نشانی سرور") }, placeholder = { Text("http://127.0.0.1:8787") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                    TextButton(onClick = onSaveServerUrl, modifier = Modifier.align(Alignment.End)) { Text("ذخیره نشانی سرور") }
                     OutlinedTextField(username, onUsername, Modifier.fillMaxWidth(), label = { Text("نام کاربری") }, singleLine = true, shape = RoundedCornerShape(14.dp))
                     if (register) {
                         OutlinedTextField(displayName, onDisplayName, Modifier.fillMaxWidth(), label = { Text("اسم نمایشی شما") }, singleLine = true, shape = RoundedCornerShape(14.dp))
