@@ -23,6 +23,8 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -62,9 +64,19 @@ private val White = Color.White
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applySharedServerAddress(intent)
         window.statusBarColor = android.graphics.Color.rgb(22, 140, 131)
         window.navigationBarColor = android.graphics.Color.rgb(255, 255, 255)
         setContent { CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { NovaRoot() } }
+    }
+
+    private fun applySharedServerAddress(source: Intent?) {
+        if (source?.action != Intent.ACTION_SEND) return
+        val shared = source.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val candidate = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(shared)?.value?.trimEnd('.', ',', ')', ']') ?: return
+        if (!candidate.startsWith("http://") && !candidate.startsWith("https://")) return
+        getSharedPreferences("nova_session", Context.MODE_PRIVATE).edit().putString("server_url", candidate).apply()
+        NOVA_API = candidate.trimEnd('/')
     }
 }
 
@@ -383,11 +395,7 @@ private fun NovaRoot() {
 
     MaterialTheme(colorScheme = scheme) {
         if (token == null) {
-            AuthScreen(me, { me = it }, displayName, { displayName = it }, phoneNumber, { phoneNumber = it }, password, { password = it }, register, { register = it }, busy, notice, serverUrl, { serverUrl = it }, { raw ->
-                val normalized = raw.trim().trimEnd('/')
-                if (!(normalized.startsWith("http://") || normalized.startsWith("https://"))) notice = "نشانی سرور باید با http:// یا https:// شروع شود"
-                else { serverUrl = normalized; NOVA_API = normalized; prefs.edit().putString("server_url", normalized).apply(); notice = "نشانی سرور ذخیره شد" }
-            }, {
+            AuthScreen(me, { me = it }, displayName, { displayName = it }, phoneNumber, { phoneNumber = it }, password, { password = it }, register, { register = it }, busy, notice, {
                 if (me.isBlank() || password.isBlank() || (register && displayName.isBlank())) { notice = "نام کاربری، نام نمایشی و گذرواژه را وارد کن"; return@AuthScreen }
                 busy = true
                 scope.launch {
@@ -608,9 +616,9 @@ private fun NovaRoot() {
 }
 
 @Composable
-private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, serverUrl: String, onServerUrlChange: (String) -> Unit, onSaveServerUrl: (String) -> Unit, onSubmit: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Canvas), contentAlignment = Alignment.Center) {
-        Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, onSubmit: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Canvas).imePadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(86.dp).background(Teal, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
                 Text("N", color = White, fontSize = 48.sp, fontWeight = FontWeight.Black)
             }
@@ -621,8 +629,7 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayNa
             Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = White)) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Text(if (register) "ساخت حساب جدید" else "خوش برگشتی", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    OutlinedTextField(serverUrl, onServerUrlChange, Modifier.fillMaxWidth(), label = { Text("نشانی سرور") }, placeholder = { Text("http://127.0.0.1:8787") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                    TextButton(onClick = { onSaveServerUrl(serverUrl) }, modifier = Modifier.align(Alignment.End)) { Text("ذخیره نشانی سرور") }
+                    Text("اتصال سرور از برنامه NOVA Server دریافت می‌شود.", color = Muted, fontSize = 11.sp)
                     OutlinedTextField(username, onUsername, Modifier.fillMaxWidth(), label = { Text("نام کاربری") }, singleLine = true, shape = RoundedCornerShape(14.dp))
                     if (register) {
                         OutlinedTextField(displayName, onDisplayName, Modifier.fillMaxWidth(), label = { Text("اسم نمایشی شما") }, singleLine = true, shape = RoundedCornerShape(14.dp))
