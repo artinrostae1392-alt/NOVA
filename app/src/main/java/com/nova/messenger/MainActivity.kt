@@ -85,7 +85,7 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 }
 
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0)
-private data class NovaMessage(val sender: String, val text: String, val time: Long)
+private data class NovaMessage(val sender: String, val text: String, val time: Long, val senderName: String = "")
 
 private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
     if (asSticker && !mime.startsWith("image/")) throw IllegalStateException("استیکر باید تصویر باشد.")
@@ -219,7 +219,7 @@ private fun NovaRoot() {
                 val direct = JSONArray(novaRequest("/api/chats", token = auth))
                 chats = (0 until direct.length()).map { i ->
                     val o = direct.getJSONObject(i)
-                    NovaChat(o.optString("username"), o.optString("username"), o.optString("lastMessage"))
+                    NovaChat(o.optString("username"), o.optString("displayName").ifBlank { o.optString("username") }, o.optString("lastMessage"))
                 }
             } catch (_: Exception) { chats = emptyList() }
             try {
@@ -243,7 +243,7 @@ private fun NovaRoot() {
                     else -> "/api/messages?with=" + chat.id
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
-                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optString("from"), o.optString("text"), o.optLong("time")) }.reversed()
+                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName")) }.reversed()
             } catch (e: Exception) { notice = e.message ?: "بارگذاری پیام‌ها ناموفق بود"; messages = emptyList() }
         }
     }
@@ -571,7 +571,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
                     Surface(color = if (mine) Color(0xFFD8F4E9) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                            if (!mine) Text(msg.sender, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            if (!mine) Text(msg.senderName.ifBlank { msg.sender }, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             if (stickerId != null) {
                                 NovaSticker(stickerId, token)
                                 TextButton(onClick = {
