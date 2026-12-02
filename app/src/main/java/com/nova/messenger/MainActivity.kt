@@ -600,8 +600,6 @@ private fun NovaApp() {
                                 }
                             }
                         }
-                        OutlinedTextField(serverUrl,{serverUrl=it},label={Text("نشانی سرور (دامنه یا IP عمومی)")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        OutlinedButton(onClick={API=serverUrl.trim().trimEnd('/');context.getSharedPreferences("nova_settings",0).edit().putString("server_url",API).apply();notice="نشانی سرور ذخیره شد"}){Text("ذخیره نشانی سرور")}
                         OutlinedButton(enabled=!busy,onClick={scope.launch{busy=true;try{val packageInfo=context.packageManager.getPackageInfo(context.packageName,0);val currentVersionCode=if(Build.VERSION.SDK_INT>=28)packageInfo.longVersionCode else packageInfo.versionCode.toLong();val info=JSONObject(api("/api/app-update?versionCode=$currentVersionCode"));updateInfo=if(info.optBoolean("available"))"Update available: ${info.optString("versionName")}\n${info.optString("notes")}" else "نوا به‌روز است";notice=updateInfo}catch(e:Exception){updateInfo=e.message?:"بررسی به‌روزرسانی ناموفق بود";notice=updateInfo};busy=false}}){Text("بررسی به‌روزرسانی")}
                         Text(updateInfo,color=secondary,fontSize=12.sp)
                         OutlinedButton(enabled=!busy&&updateInfo.startsWith("به‌روزرسانی موجود است"),onClick={scope.launch{busy=true;try{installLatestUpdate(context);notice="در حال باز کردن نصب‌کننده اندروید"}catch(e:Exception){notice=e.message?:"نصب به‌روزرسانی ناموفق بود"};busy=false}}){Text("دریافت و نصب به‌روزرسانی")}
