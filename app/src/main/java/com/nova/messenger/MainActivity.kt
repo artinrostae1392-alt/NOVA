@@ -1066,7 +1066,6 @@ private fun CallPreviewScreen(
             }
             Spacer(Modifier.height(22.dp))
             Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF172B3B), RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isVideo && remoteVideoTrack != null) {
                     AndroidView(
                         factory = { view ->
@@ -1079,22 +1078,24 @@ private fun CallPreviewScreen(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
-                }
-                    Box(Modifier.size(142.dp).background(Color(0xFF25485A), CircleShape), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(118.dp).background(Color(0xFF327080), CircleShape), contentAlignment = Alignment.Center) {
-                            Text(chat.name.take(1).uppercase(), color = White, fontSize = 52.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(142.dp).background(Color(0xFF25485A), CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(118.dp).background(Color(0xFF327080), CircleShape), contentAlignment = Alignment.Center) {
+                                Text(chat.name.take(1).uppercase(), color = White, fontSize = 52.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Text(chat.name, color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(connectionState, color = Color(0xFFB3C6D1), fontSize = 12.sp)
-                    Spacer(Modifier.height(14.dp))
-                    Surface(color = Color(0xFF203D4A), shape = RoundedCornerShape(24.dp)) {
-                        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(7.dp).background(if (connectionState.contains("متصل")) Color(0xFF58D6A5) else Color(0xFFE7B45E), CircleShape))
-                            Spacer(Modifier.width(8.dp))
-                            Text("وضعیت سیگنالینگ", color = Color(0xFFD5E4E9), fontSize = 11.sp)
+                        Spacer(Modifier.height(20.dp))
+                        Text(chat.name, color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        Text(connectionState, color = Color(0xFFB3C6D1), fontSize = 12.sp)
+                        Spacer(Modifier.height(14.dp))
+                        Surface(color = Color(0xFF203D4A), shape = RoundedCornerShape(24.dp)) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(7.dp).background(if (connectionState.contains("متصل")) Color(0xFF58D6A5) else Color(0xFFE7B45E, CircleShape))
+                                Spacer(Modifier.width(8.dp))
+                                Text("وضعیت سیگنالینگ", color = Color(0xFFD5E4E9), fontSize = 11.sp)
+                            }
                         }
                     }
                 }
