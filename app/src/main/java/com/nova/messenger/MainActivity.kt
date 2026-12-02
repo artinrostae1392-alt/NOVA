@@ -354,7 +354,7 @@ private fun NovaRoot() {
                     Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("NOVA", color = White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                            Text(when (tab) { 0 -> "پیام‌رسان شما"; 1 -> "گروه‌های شما"; 2 -> "کانال‌ها"; else -> "حساب کاربری" }, color = Color(0xFFD8F2EF), fontSize = 12.sp)
+                            Text(when { !serverOnline -> "سرورهای برنامه خاموش است"; syncing -> "در حال به‌روزرسانی"; else -> when (tab) { 0 -> "پیام‌رسان شما"; 1 -> "گروه‌های شما"; 2 -> "کانال‌ها"; else -> "حساب کاربری" } }, color = if (serverOnline) Color(0xFFD8F2EF) else Color(0xFFFFD6B0), fontSize = 12.sp)
                         }
                         IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = White) }
                         IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = White) }
