@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +38,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { NovaApp() } }
 }
 
+private data class NovaGroup(val id:Long,val name:String,val owner:String,val members:Int)
+private data class NovaChannel(val id:Long,val name:String,val description:String,val owner:String,val members:Int,val joined:Boolean)
 private data class ChatMessage(val from: String, val text: String, val owner: Boolean = false, val tags: List<String> = emptyList(), val tagColors: Map<String,String> = emptyMap(), val ownerColor: String = "#5546A8")
 
 private fun parseMessages(array: JSONArray): List<ChatMessage> = (0 until array.length()).map { i ->
@@ -73,6 +76,22 @@ private fun NovaApp() {
     var target by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var groupName by remember { mutableStateOf("") }
+    var groupItems by remember { mutableStateOf(listOf<NovaGroup>()) }
+    var activeGroupId by remember { mutableStateOf<Long?>(null) }
+    var activeGroupName by remember { mutableStateOf("") }
+    var groupMessages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var groupText by remember { mutableStateOf("") }
+    var memberToAdd by remember { mutableStateOf("") }
+    var channelName by remember { mutableStateOf("") }
+    var channelDescription by remember { mutableStateOf("") }
+    var channelItems by remember { mutableStateOf(listOf<NovaChannel>()) }
+    var activeChannelId by remember { mutableStateOf<Long?>(null) }
+    var activeChannelName by remember { mutableStateOf("") }
+    var activeChannelOwner by remember { mutableStateOf("") }
+    var activeChannelJoined by remember { mutableStateOf(false) }
+    var channelPosts by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var channelText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("Start NOVA Server on this phone first.") }
     var registerMode by remember { mutableStateOf(true) }
@@ -88,7 +107,9 @@ private fun NovaApp() {
             if (token != null) NavigationBar(containerColor = panel) {
                 NavigationBarItem(selected == 0, { selected = 0 }, icon = { Icon(Icons.Outlined.ChatBubbleOutline, null) }, label = { Text("Chats") })
                 NavigationBarItem(selected == 1, { selected = 1 }, icon = { Icon(Icons.Outlined.Group, null) }, label = { Text("New chat") })
-                NavigationBarItem(selected == 2, { selected = 2 }, icon = { Icon(Icons.Outlined.Settings, null) }, label = { Text("Settings") })
+                NavigationBarItem(selected == 2, { selected = 2; activeGroupId=null }, icon = { Text("G",fontWeight=FontWeight.Bold) }, label = { Text("Groups") })
+                NavigationBarItem(selected == 3, { selected = 3; activeChannelId=null }, icon = { Text("C",fontWeight=FontWeight.Bold) }, label = { Text("Channels") })
+                NavigationBarItem(selected == 4, { selected = 4 }, icon = { Icon(Icons.Outlined.Settings, null) }, label = { Text("Settings") })
             }
         }) { padding ->
             Column(Modifier.fillMaxSize().background(bg).padding(padding).padding(horizontal = 22.dp)) {
@@ -189,6 +210,61 @@ private fun NovaApp() {
                         Spacer(Modifier.height(16.dp))
                         OutlinedTextField(target, { target = it }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth())
                         Button(onClick = { selected = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Open chat") }
+                    }
+                    2 -> {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(if(activeGroupId==null) "Groups" else activeGroupName,color=primaryText,fontSize=27.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                            if(activeGroupId!=null) TextButton(onClick={activeGroupId=null;groupMessages=emptyList()}){Text("Back")}
+                            else TextButton(onClick={scope.launch {
+                                try { val a=JSONArray(api("/api/groups",token=token)); groupItems=(0 until a.length()).map{i->val o=a.getJSONObject(i);NovaGroup(o.getLong("id"),o.getString("name"),o.getString("owner"),o.getInt("members"))} }
+                                catch(e:Exception){notice=e.message?:"Could not load groups"}
+                            }}){Text("Refresh")}
+                        }
+                        if(activeGroupId==null) {
+                            Text("Create a group and invite registered users.",color=secondary,fontSize=13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(groupName,{groupName=it},label={Text("Group name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            Button(enabled=groupName.trim().length>=2&&!busy,onClick={scope.launch{busy=true;try{api("/api/groups","POST",JSONObject().put("name",groupName),token);groupName="";val a=JSONArray(api("/api/groups",token=token));groupItems=(0 until a.length()).map{i->val o=a.getJSONObject(i);NovaGroup(o.getLong("id"),o.getString("name"),o.getString("owner"),o.getInt("members"))};notice="Group created"}catch(e:Exception){notice=e.message?:"Could not create group"};busy=false}},modifier=Modifier.fillMaxWidth()){Text("Create group")}
+                            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                items(groupItems){g->Surface(Modifier.fillMaxWidth().clickable{activeGroupId=g.id;activeGroupName=g.name;scope.launch{try{val a=JSONArray(api("/api/groups/${g.id}/messages",token=token));groupMessages=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"Could not open group"}}},color=panel,shape=RoundedCornerShape(16.dp)){Column(Modifier.padding(14.dp)){Text(g.name,color=primaryText,fontWeight=FontWeight.Bold);Text("${g.members} members · owner @${g.owner}",color=secondary,fontSize=12.sp)}}}
+                            }
+                        } else {
+                            OutlinedTextField(memberToAdd,{memberToAdd=it},label={Text("Add member username")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            OutlinedButton(enabled=memberToAdd.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/groups/${activeGroupId}/members","POST",JSONObject().put("username",memberToAdd),token);notice="Member added";memberToAdd=""}catch(e:Exception){notice=e.message?:"Could not add member"};busy=false}},modifier=Modifier.fillMaxWidth()){Text("Add member")}
+                            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                items(groupMessages){item->Row(Modifier.fillMaxWidth(),horizontalArrangement=if(item.from==username)Arrangement.End else Arrangement.Start){Column(Modifier.widthIn(max=280.dp).background(panel,RoundedCornerShape(15.dp)).padding(11.dp)){Text("@${item.from}",color=Violet,fontSize=11.sp,fontWeight=FontWeight.Bold);if(item.owner)Text("OWNER",color=Color(0xFFC9BEFF),fontSize=9.sp);Text(item.text,color=primaryText)}}}
+                            }
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                OutlinedTextField(groupText,{groupText=it},label={Text("Group message")},modifier=Modifier.weight(1f))
+                                Spacer(Modifier.width(6.dp))
+                                Button(enabled=groupText.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/groups/${activeGroupId}/messages","POST",JSONObject().put("text",groupText),token);groupText="";val a=JSONArray(api("/api/groups/${activeGroupId}/messages",token=token));groupMessages=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"Send failed"};busy=false}}){Text("Send")}
+                            }
+                        }
+                    }
+                    3 -> {
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(if(activeChannelId==null)"Channels" else activeChannelName,color=primaryText,fontSize=27.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                            if(activeChannelId!=null) TextButton(onClick={activeChannelId=null;channelPosts=emptyList()}){Text("Back")}
+                            else TextButton(onClick={scope.launch{try{val a=JSONArray(api("/api/channels",token=token));channelItems=(0 until a.length()).map{i->val o=a.getJSONObject(i);NovaChannel(o.getLong("id"),o.getString("name"),o.optString("description"),o.getString("owner"),o.getInt("members"),o.optBoolean("joined"))}}catch(e:Exception){notice=e.message?:"Could not load channels"}}}){Text("Refresh")}
+                        }
+                        if(activeChannelId==null){
+                            Text("Public channels · only channel owners can publish.",color=secondary,fontSize=13.sp)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(channelName,{channelName=it},label={Text("Channel name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            OutlinedTextField(channelDescription,{channelDescription=it},label={Text("Description (optional)")},modifier=Modifier.fillMaxWidth())
+                            Button(enabled=channelName.trim().length>=2&&!busy,onClick={scope.launch{busy=true;try{api("/api/channels","POST",JSONObject().put("name",channelName).put("description",channelDescription),token);channelName="";channelDescription="";val a=JSONArray(api("/api/channels",token=token));channelItems=(0 until a.length()).map{i->val o=a.getJSONObject(i);NovaChannel(o.getLong("id"),o.getString("name"),o.optString("description"),o.getString("owner"),o.getInt("members"),o.optBoolean("joined"))};notice="Channel created"}catch(e:Exception){notice=e.message?:"Could not create channel"};busy=false}},modifier=Modifier.fillMaxWidth()){Text("Create channel")}
+                            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                items(channelItems){ch->Surface(Modifier.fillMaxWidth().clickable{activeChannelId=ch.id;activeChannelName=ch.name;activeChannelOwner=ch.owner;activeChannelJoined=ch.joined;scope.launch{try{val a=JSONArray(api("/api/channels/${ch.id}/posts",token=token));channelPosts=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"Could not load channel"}}},color=panel,shape=RoundedCornerShape(16.dp)){Column(Modifier.padding(14.dp)){Text(ch.name,color=primaryText,fontWeight=FontWeight.Bold);Text(ch.description,color=secondary,fontSize=12.sp);Text("@${ch.owner} · ${ch.members} subscribers"+if(ch.joined)" · Joined" else "",color=secondary,fontSize=11.sp)}}}
+                            }
+                        } else {
+                            if(!activeChannelJoined) Button(enabled=!busy,onClick={scope.launch{busy=true;try{api("/api/channels/${activeChannelId}/join","POST",JSONObject(),token);activeChannelJoined=true;notice="Channel joined"}catch(e:Exception){notice=e.message?:"Could not join"};busy=false}},modifier=Modifier.fillMaxWidth()){Text("Join channel")}
+                            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                items(channelPosts){post->Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(15.dp)).padding(12.dp)){Text("@${post.from}",color=Violet,fontWeight=FontWeight.Bold,fontSize=11.sp);Text(post.text,color=primaryText)}}
+                            }
+                            if(activeChannelOwner==username){
+                                Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(channelText,{channelText=it},label={Text("Publish update")},modifier=Modifier.weight(1f));Spacer(Modifier.width(6.dp));Button(enabled=channelText.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/channels/${activeChannelId}/posts","POST",JSONObject().put("text",channelText),token);channelText="";val a=JSONArray(api("/api/channels/${activeChannelId}/posts",token=token));channelPosts=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"Publish failed"};busy=false}}){Text("Post")}}
+                            }
+                        }
                     }
                     else -> {
                         Text("Settings", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
