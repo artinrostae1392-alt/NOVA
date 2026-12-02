@@ -213,6 +213,8 @@ private fun NovaRoot() {
     var groups by remember { mutableStateOf(listOf<NovaChat>()) }
     var channels by remember { mutableStateOf(listOf<NovaChat>()) }
     var active by remember { mutableStateOf<NovaChat?>(null) }
+    var callTarget by remember { mutableStateOf<NovaChat?>(null) }
+    var callMode by remember { mutableStateOf("video") }
     var messages by remember { mutableStateOf(listOf<NovaMessage>()) }
     var draft by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf("") }
@@ -375,9 +377,13 @@ private fun NovaRoot() {
                     busy = false
                 }
             })
+        } else if (callTarget != null) {
+            CallPreviewScreen(chat = callTarget!!, mode = callMode, onBack = { callTarget = null },
+                onTryAgain = { notice = "اتصال رسانه‌ای هنوز به سرور عمومی و TURN متصل نشده است." })
         } else if (active != null) {
             ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy,
                 onBack = { active = null; loadHome() },
+                onStartCall = { mode -> callMode = mode; callTarget = active },
                 onSend = {
                     val chat = active!!
                     val text = draft.trim()
@@ -598,7 +604,7 @@ private fun avatarColor(seed: String): Color {
 }
 
 @Composable
-private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onSend: () -> Unit, onRefresh: () -> Unit) {
+private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onStartCall: (String) -> Unit, onSend: () -> Unit, onRefresh: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mediaNotice by remember { mutableStateOf("") }
@@ -703,6 +709,10 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(if (chat.type == "direct") "گفت‌وگوی خصوصی" else if (chat.type == "group") "گروه NOVA" else "کانال NOVA", color = Color(0xFFD9F2EF), fontSize = 11.sp)
             }
+            if (chat.type == "direct") {
+                IconButton(onClick = { onStartCall("audio") }) { Icon(Icons.Filled.Call, "تماس صوتی", tint = White) }
+                IconButton(onClick = { onStartCall("video") }) { Icon(Icons.Filled.Videocam, "تماس تصویری", tint = White) }
+            }
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, null, tint = White) }
             IconButton(onClick = {}) { Icon(Icons.Filled.MoreVert, null, tint = White) }
         }
@@ -802,6 +812,86 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
         }
     }
 }
+
+@Composable
+private fun CallPreviewScreen(chat: NovaChat, mode: String, onBack: () -> Unit, onTryAgain: () -> Unit) {
+    val isVideo = mode == "video"
+    val reactions = listOf("❤️", "😂", "🔥", "👍", "👏", "😍", "🎉", "🥳")
+    var selectedReaction by remember { mutableStateOf("❤️") }
+    var micEnabled by remember { mutableStateOf(true) }
+    var cameraEnabled by remember { mutableStateOf(true) }
+    var speakerEnabled by remember { mutableStateOf(true) }
+    Box(Modifier.fillMaxSize().background(Color(0xFF101A27))) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (isVideo) "تماس تصویری NOVA" else "تماس صوتی NOVA", color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("گفت‌وگوی خصوصی با " + chat.name, color = Color(0xFF9FB2C4), fontSize = 11.sp)
+                }
+                Icon(Icons.Filled.Lock, null, tint = Color(0xFF72D7C8))
+            }
+            Spacer(Modifier.height(34.dp))
+            Box(Modifier.size(142.dp).background(Color(0xFF203448), CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(122.dp).background(Color(0xFF2D5264), CircleShape), contentAlignment = Alignment.Center) {
+                    Text(chat.name.take(1).uppercase(), color = White, fontSize = 54.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+            Text("در انتظار اتصال رسانه‌ای", color = Color(0xFF9FB2C4), fontSize = 13.sp)
+            Spacer(Modifier.height(28.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2A3A)), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Info, null, tint = Color(0xFF78D6C8))
+                        Spacer(Modifier.width(8.dp))
+                        Text("اتصال تماس هنوز فعال نشده", color = White, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text("رابط تماس آماده شده، اما انتقال تصویر و صدا تا راه‌اندازی WebRTC و سرور عمومی TURN برقرار نمی‌شود.", color = Color(0xFFB7C5D1), fontSize = 12.sp, lineHeight = 19.sp)
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            if (isVideo) {
+                Text("واکنش‌های تماس", color = Color(0xFFDCE6EF), fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    reactions.forEach { emoji ->
+                        Surface(color = if (selectedReaction == emoji) Color(0xFF31566A) else Color(0xFF1B2A3A),
+                            shape = CircleShape, modifier = Modifier.size(39.dp).clickable { selectedReaction = emoji }) {
+                            Box(contentAlignment = Alignment.Center) { Text(emoji, fontSize = 20.sp) }
+                        }
+                    }
+                }
+                Text("واکنش انتخاب‌شده: " + selectedReaction, color = Color(0xFF91A8B9), fontSize = 11.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                CallControl(Icons.Filled.Mic, "میکروفون", micEnabled) { micEnabled = !micEnabled }
+                if (isVideo) CallControl(Icons.Filled.Videocam, "دوربین", cameraEnabled) { cameraEnabled = !cameraEnabled }
+                CallControl(Icons.Filled.VolumeUp, "بلندگو", speakerEnabled) { speakerEnabled = !speakerEnabled }
+                Surface(color = Color(0xFFCB4055), shape = CircleShape, modifier = Modifier.size(58.dp).clickable(onClick = onBack)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.CallEnd, "پایان", tint = White, modifier = Modifier.size(27.dp)) }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            OutlinedButton(onClick = onTryAgain, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB7DCD7))) { Text("بررسی وضعیت اتصال") }
+        }
+    }
+}
+
+@Composable
+private fun CallControl(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.clickable(onClick = onClick)) {
+        Surface(color = if (enabled) Color(0xFF263B4D) else Color(0xFF43505C), shape = CircleShape, modifier = Modifier.size(52.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = White, modifier = Modifier.size(23.dp)) }
+        }
+        Text(label, color = Color(0xFFB8C6D1), fontSize = 10.sp)
+    }
+}
+
 @Composable
 private fun EmptyState(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(top = 72.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
