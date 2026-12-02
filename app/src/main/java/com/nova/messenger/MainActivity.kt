@@ -37,7 +37,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { NovaApp() } }
 }
 
-private data class ChatMessage(val from: String, val text: String, val owner: Boolean = false, val tags: List<String> = emptyList())
+private data class ChatMessage(val from: String, val text: String, val owner: Boolean = false, val tags: List<String> = emptyList(), val tagColors: Map<String,String> = emptyMap(), val ownerColor: String = "#5546A8")
+
+private fun parseMessages(array: JSONArray): List<ChatMessage> = (0 until array.length()).map { i ->
+    val o=array.getJSONObject(i)
+    val tagArray=o.optJSONArray("tags") ?: JSONArray()
+    val colorObject=o.optJSONObject("tagColors") ?: JSONObject()
+    val colors=buildMap { for (j in 0 until colorObject.length()) { val key=colorObject.names()?.optString(j) ?: continue; put(key,colorObject.optString(key,"#4CC9D8")) } }
+    ChatMessage(o.getString("from"),o.getString("text"),o.optBoolean("owner"),(0 until tagArray.length()).map { j -> tagArray.getString(j) },colors,o.optString("ownerColor","#5546A8"))
+}
 
 private suspend fun api(path: String, method: String = "GET", data: JSONObject? = null, token: String? = null): String = withContext(Dispatchers.IO) {
     val connection = URL(API + path).openConnection() as HttpURLConnection
@@ -129,7 +137,7 @@ private fun NovaApp() {
                                 busy = true
                                 try {
                                     val array = JSONArray(api("/api/messages?with=${target.trim().lowercase()}", token = token))
-                                    messages = (0 until array.length()).map { i -> val o = array.getJSONObject(i); ChatMessage(o.getString("from"), o.getString("text"), o.optBoolean("owner"), (0 until o.optJSONArray("tags").length()).map { j -> o.getJSONArray("tags").getString(j) }) }.reversed()
+                                    messages = parseMessages(array).reversed()
                                     notice = "Conversation loaded"
                                 } catch (e: Exception) { notice = e.message ?: "Could not load messages" }
                                 busy = false
@@ -141,9 +149,9 @@ private fun NovaApp() {
                                     Column(Modifier.widthIn(max = 280.dp).background(panel, RoundedCornerShape(16.dp)).padding(12.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (item.from == username) "You" else "@${item.from}", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            if (item.owner) { Spacer(Modifier.width(5.dp)); Surface(color = Color(0xFF5546A8), shape = RoundedCornerShape(6.dp)) { Text("OWNER", Modifier.padding(horizontal=5.dp, vertical=2.dp), color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Bold) } }
+                                            if (item.owner) { Spacer(Modifier.width(5.dp)); Surface(color = runCatching { Color(android.graphics.Color.parseColor(item.ownerColor)) }.getOrDefault(Color(0xFF5546A8)), shape = RoundedCornerShape(6.dp)) { Text("OWNER", Modifier.padding(horizontal=5.dp, vertical=2.dp), color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Bold) } }
                                         }
-                                        if (item.tags.isNotEmpty()) Text(item.tags.joinToString(" · "), color = Cyan, fontSize = 10.sp)
+                                        if (item.tags.isNotEmpty()) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) { item.tags.forEach { tag -> Surface(color=runCatching { Color(android.graphics.Color.parseColor(item.tagColors[tag] ?: "#4CC9D8")) }.getOrDefault(Cyan).copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)) { Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=runCatching { Color(android.graphics.Color.parseColor(item.tagColors[tag] ?: "#4CC9D8")) }.getOrDefault(Cyan),fontSize=10.sp,fontWeight=FontWeight.SemiBold) } } }
                                         Text(item.text, color = primaryText)
                                     }
                                 }
@@ -167,7 +175,7 @@ private fun NovaApp() {
                                         api("/api/messages", "POST", JSONObject().put("to", target).put("text", message), token)
                                         message = ""
                                         val array = JSONArray(api("/api/messages?with=${target.trim().lowercase()}", token = token))
-                                        messages = (0 until array.length()).map { i -> val o = array.getJSONObject(i); ChatMessage(o.getString("from"), o.getString("text")) }.reversed()
+                                        messages = parseMessages(array).reversed()
                                         notice = "Message sent"
                                     } catch (e: Exception) { notice = e.message ?: "Send failed" }
                                     busy = false
