@@ -49,6 +49,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 
 private val Violet = Color(0xFF2AABEE)
 private val Cyan = Color(0xFF66D9EF)
@@ -189,6 +196,20 @@ private suspend fun installLatestUpdate(context: android.content.Context) = with
             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         }
     } finally { connection.disconnect() }
+}
+
+private fun liveEvents(token: String) = callbackFlow<Unit> {
+    val socketUrl = API.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/events"
+    val client = OkHttpClient()
+    val request = Request.Builder().url(socketUrl).header("Authorization", "Bearer $token").build()
+    val socket = client.newWebSocket(request, object : WebSocketListener() {
+        override fun onMessage(webSocket: WebSocket, text: String) { trySend(Unit) }
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { close(t) }
+    })
+    awaitClose {
+        socket.close(1000, "Leaving chat")
+        client.dispatcher.executorService.shutdown()
+    }
 }
 
 private suspend fun api(path: String, method: String = "GET", data: JSONObject? = null, token: String? = null): String = withContext(Dispatchers.IO) {
