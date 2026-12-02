@@ -830,19 +830,84 @@ private fun CallPreviewScreen(
     var lastReaction by remember { mutableStateOf("") }
     var showReactions by remember { mutableStateOf(false) }
     var client by remember { mutableStateOf<CallSignalingClient?>(null) }
+    var mediaSession by remember { mutableStateOf<WebRtcCallSession?>(null) }
+    var permissionsGranted by remember { mutableStateOf(false) }
+    var inviteSent by remember { mutableStateOf(false) }
+    var offerStarted by remember { mutableStateOf(false) }
+    val requiredPermissions = remember(isVideo) {
+        if (isVideo) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        else arrayOf(Manifest.permission.RECORD_AUDIO)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        permissionsGranted = requiredPermissions.all { result[it] == true ||
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+        if (!permissionsGranted) connectionState = "برای تماس باید مجوز میکروفون و دوربین داده شود"
+    }
+    LaunchedEffect(Unit) {
+        val granted = requiredPermissions.all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (granted) permissionsGranted = true else permissionLauncher.launch(requiredPermissions)
+    }
+    LaunchedEffect(permissionsGranted, isVideo) {
+        if (!permissionsGranted || mediaSession != null) return@LaunchedEffect
+        try {
+            val ice = listOf(org.webrtc.PeerConnection.IceServer.builder(
+                "stun:stun.l.google.com:19302"
+            ).createIceServer())
+            val media = WebRtcCallSession(
+                context = context,
+                iceServers = ice,
+                onLocalVideo = { },
+                onRemoteVideo = { },
+                onLocalAudio = { },
+                onLocalOffer = { sdp -> client?.send("call.offer", chat.id, JSONObject().put("sdp", sdp)) },
+                onLocalAnswer = { sdp -> client?.send("call.answer", chat.id, JSONObject().put("sdp", sdp)) },
+                onLocalIce = { sdp, line, mid ->
+                    client?.send("call.ice", chat.id, JSONObject()
+                        .put("candidate", sdp).put("sdpMLineIndex", line).put("sdpMid", mid))
+                },
+                onState = { state ->
+                    if (state == "ice:connected" || state == "ice:completed") connectionState = "تماس برقرار شد"
+                    else if (state.startsWith("ice:")) connectionState = "وضعیت اتصال: " + state.substringAfter(':')
+                }
+            )
+            mediaSession = media
+            media.setMicrophoneEnabled(micEnabled)
+            media.setCameraEnabled(cameraEnabled)
+            if (isVideo && !media.startCamera()) connectionState = "دوربین شروع نشد"
+        } catch (e: Exception) {
+            connectionState = "راه‌اندازی رسانه ناموفق بود"
+            onNotice(e.message ?: "خطا در راه‌اندازی WebRTC")
+        }
+    }
+
 
     DisposableEffect(serverUrl, token, chat.id) {
         val ws = CallSignalingClient(serverUrl, token, onEvent = { event ->
+            val data = event.optJSONObject("data") ?: JSONObject()
             when (event.optString("type")) {
-                "call.accept" -> connectionState = "تماس پذیرفته شد"
+                "call.accept" -> {
+                    connectionState = "تماس پذیرفته شد؛ در حال اتصال…"
+                    if (!offerStarted) { offerStarted = true; mediaSession?.createOffer() }
+                }
                 "call.reject" -> connectionState = "مخاطب تماس را نپذیرفت"
                 "call.end" -> connectionState = "تماس پایان یافت"
-                "call.reaction" -> lastReaction = event.optJSONObject("data")?.optString("emoji").orEmpty()
-                "call.offer", "call.answer", "call.ice" -> connectionState = "پیام اتصال دریافت شد"
+                "call.reaction" -> lastReaction = data.optString("emoji")
+                "call.answer" -> data.optString("sdp").takeIf { it.isNotBlank() }?.let { mediaSession?.acceptAnswer(it) }
+                "call.offer" -> data.optString("sdp").takeIf { it.isNotBlank() }?.let { mediaSession?.acceptOffer(it) }
+                "call.ice" -> data.optString("candidate").takeIf { it.isNotBlank() }?.let {
+                    mediaSession?.addRemoteIce(it, data.optInt("sdpMLineIndex"), data.optString("sdpMid", "0"))
+                }
             }
         }, onState = { state ->
             connectionState = when (state) {
-                "connected" -> "متصل به سرور · در انتظار پاسخ"
+                "connected" -> {
+                    if (!inviteSent) { inviteSent = true; client?.send("call.invite", chat.id, JSONObject().put("mode", mode)) }
+                    "متصل به سرور · در انتظار پاسخ"
+                }
                 "closed" -> "ارتباط با سرور بسته شد"
                 else -> if (state.startsWith("error")) "اتصال به سرور برقرار نشد" else state
             }
@@ -850,10 +915,11 @@ private fun CallPreviewScreen(
         client = ws
         onDispose { ws.close(); client = null }
     }
-
-    LaunchedEffect(client, chat.id, mode) {
-        client?.send("call.invite", chat.id, JSONObject().put("mode", mode).put("createdAt", System.currentTimeMillis()))
+    DisposableEffect(mediaSession) {
+        onDispose { mediaSession?.close(); mediaSession = null }
     }
+
+
 
     fun sendReaction(emoji: String) {
         lastReaction = emoji
@@ -937,8 +1003,8 @@ private fun CallPreviewScreen(
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                CallControl(Icons.Filled.Mic, "میکروفون", micEnabled) { micEnabled = !micEnabled }
-                if (isVideo) CallControl(Icons.Filled.Videocam, "دوربین", cameraEnabled) { cameraEnabled = !cameraEnabled }
+                CallControl(Icons.Filled.Mic, "میکروفون", micEnabled) { micEnabled = !micEnabled; mediaSession?.setMicrophoneEnabled(micEnabled) }
+                if (isVideo) CallControl(Icons.Filled.Videocam, "دوربین", cameraEnabled) { cameraEnabled = !cameraEnabled; mediaSession?.setCameraEnabled(cameraEnabled) }
                 CallControl(Icons.Filled.VolumeUp, "بلندگو", speakerEnabled) { speakerEnabled = !speakerEnabled }
                 Surface(color = Color(0xFFD94D61), shape = CircleShape, modifier = Modifier.size(58.dp).clickable { client?.send("call.end", chat.id); onBack() }) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.CallEnd, "پایان تماس", tint = White, modifier = Modifier.size(27.dp)) }
