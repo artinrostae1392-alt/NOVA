@@ -18,11 +18,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
+      - name: Build debug APK (diagnostic only)
         run: gradle assembleDebug
+      - name: Prepare persistent release signing key
+        if: ${{ secrets.NOVA_KEYSTORE_BASE64 != '' }}
+        env:
+          NOVA_KEYSTORE_BASE64: ${{ secrets.NOVA_KEYSTORE_BASE64 }}
+        run: |
+          echo "$NOVA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nova-release.jks"
+          echo "NOVA_KEYSTORE_PATH=$RUNNER_TEMP/nova-release.jks" >> "$GITHUB_ENV"
+          echo "NOVA_KEYSTORE_PASSWORD=${{ secrets.NOVA_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "NOVA_KEY_ALIAS=${{ secrets.NOVA_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "NOVA_KEY_PASSWORD=${{ secrets.NOVA_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        if: ${{ secrets.NOVA_KEYSTORE_BASE64 != '' && secrets.NOVA_KEYSTORE_PASSWORD != '' && secrets.NOVA_KEY_ALIAS != '' && secrets.NOVA_KEY_PASSWORD != '' }}
+        run: gradle assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: android-debug-apk
+          name: nova-debug-diagnostic
           path: app/build/outputs/apk/debug/app-debug.apk
-
-# Rebuild after NOVA update-integrity changes
+      - uses: actions/upload-artifact@v4
+        if: ${{ secrets.NOVA_KEYSTORE_BASE64 != '' && secrets.NOVA_KEYSTORE_PASSWORD != '' && secrets.NOVA_KEY_ALIAS != '' && secrets.NOVA_KEY_PASSWORD != '' }}
+        with:
+          name: nova-signed-release
+          path: app/build/outputs/apk/release/app-release.apk
