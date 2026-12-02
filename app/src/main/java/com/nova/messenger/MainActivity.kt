@@ -371,6 +371,7 @@ private fun NovaApp() {
                         }) { Text("Report user", color=secondary) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick={pendingMediaTarget="direct:${target.trim().lowercase()}";mediaPicker.launch("*/*")},enabled=target.isNotBlank()&&!busy){Text("Attach")}
+                            TextButton(onClick={voiceControl("direct:"+target.trim().lowercase())},enabled=target.isNotBlank()&&!busy){Text(if(voiceRecording&&voiceTarget.startsWith("direct:"))"Stop voice" else "Voice")}
                             OutlinedTextField(message, { message = it }, label = { Text("Message") }, modifier = Modifier.weight(1f))
                             Spacer(Modifier.width(8.dp))
                             Button(enabled = !busy && target.isNotBlank() && message.isNotBlank(), onClick = {
@@ -425,6 +426,7 @@ private fun NovaApp() {
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("🔥","💎","🚀","🎉","❤️").forEach{sticker->TextButton(enabled=!busy,onClick={scope.launch{try{api("/api/groups/${activeGroupId}/messages","POST",JSONObject().put("text","[[sticker:$sticker]]"),token);groupMessages=parseMessages(JSONArray(api("/api/groups/${activeGroupId}/messages",token=token))).reversed()}catch(e:Exception){notice=e.message?:"Sticker failed"}}}){Text(sticker,fontSize=20.sp)}}}
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 TextButton(onClick={pendingMediaTarget="group:${activeGroupId}";mediaPicker.launch("*/*")},enabled=!busy){Text("Attach")}
+                                TextButton(onClick={voiceControl("group:"+activeGroupId)},enabled=!busy){Text(if(voiceRecording&&voiceTarget.startsWith("group:"))"Stop voice" else "Voice")}
                                 OutlinedTextField(groupText,{groupText=it},label={Text("Group message")},modifier=Modifier.weight(1f))
                                 Spacer(Modifier.width(6.dp))
                                 Button(enabled=groupText.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/groups/${activeGroupId}/messages","POST",JSONObject().put("text",groupText),token);groupText="";val a=JSONArray(api("/api/groups/${activeGroupId}/messages",token=token));groupMessages=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"Send failed"};busy=false}}){Text("Send")}
@@ -459,6 +461,7 @@ private fun NovaApp() {
                                 }
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     TextButton(onClick={pendingMediaTarget="discussion:${activeChannelId}";mediaPicker.launch("*/*")},enabled=!busy){Text("Attach")}
+                                    TextButton(onClick={voiceControl("discussion:"+activeChannelId)},enabled=!busy){Text(if(voiceRecording&&voiceTarget.startsWith("discussion:"))"Stop voice" else "Voice")}
                                     OutlinedTextField(discussionText,{discussionText=it},label={Text("Discussion message")},modifier=Modifier.weight(1f))
                                     Button(enabled=discussionText.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/channels/${activeChannelId}/discussion/messages","POST",JSONObject().put("text",discussionText),token);discussionText="";discussionMessages=parseMessages(JSONArray(api("/api/channels/${activeChannelId}/discussion/messages",token=token))).reversed()}catch(e:Exception){notice=e.message?:"Send failed"};busy=false}}){Text("Send")}
                                 }
@@ -467,7 +470,8 @@ private fun NovaApp() {
                                 items(channelPosts){post->Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(15.dp)).padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${post.from}",color=Violet,fontWeight=FontWeight.Bold,fontSize=11.sp);if(post.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("SERVER OWNER",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(post.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){post.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(post.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(post.mediaId!=null) TextButton(onClick={scope.launch{try{downloadAndOpenMedia(context,post.mediaId,token!!)}catch(e:Exception){notice=e.message?:"Download failed"}}}){Text("📎 Open attachment #${post.mediaId}")}else Text(post.text,color=primaryText)}}
                             }
                             if(activeChannelOwner==username && !channelDiscussion){
-                                Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={pendingMediaTarget="channel:${activeChannelId}";mediaPicker.launch("*/*")},enabled=!busy){Text("Attach")};OutlinedTextField(channelText,{channelText=it},label={Text("Publish update")},modifier=Modifier.weight(1f));Spacer(Modifier.width(6.dp));Button(enabled=channelText.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/channels/${activeChannelId}/posts","POST",JSONObject().put("text",channelText),token);channelText="";val a=JSONArray(api("/api/channels/${activeChannelId}/posts",token=token));channelPosts=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"Publish failed"};busy=false}}){Text("Post")}}
+                                Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={pendingMediaTarget="channel:${activeChannelId}";mediaPicker.launch("*/*")},enabled=!busy){Text("Attach")}
+                                    TextButton(onClick={voiceControl("channel:"+activeChannelId)},enabled=!busy){Text(if(voiceRecording&&voiceTarget.startsWith("channel:"))"Stop voice" else "Voice")};OutlinedTextField(channelText,{channelText=it},label={Text("Publish update")},modifier=Modifier.weight(1f));Spacer(Modifier.width(6.dp));Button(enabled=channelText.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/channels/${activeChannelId}/posts","POST",JSONObject().put("text",channelText),token);channelText="";val a=JSONArray(api("/api/channels/${activeChannelId}/posts",token=token));channelPosts=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"Publish failed"};busy=false}}){Text("Post")}}
                             }
                             }
                         }
