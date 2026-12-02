@@ -611,6 +611,6 @@ private fun SettingsScreen(username: String, dark: Boolean, onDark: (Boolean) ->
         Spacer(Modifier.height(20.dp))
         OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
         Spacer(Modifier.height(18.dp))
-        Text("NOVA Messenger · نسخه 1.0.2", color = Muted, fontSize = 11.sp)
+        Text("NOVA Messenger · نسخه 1.0.3", color = Muted, fontSize = 11.sp)
     }
 }
