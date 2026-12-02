@@ -1,6 +1,10 @@
 package com.nova.messenger
 
+import android.Manifest
 import android.os.Bundle
+import android.os.Build
+import android.media.MediaRecorder
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -77,25 +82,29 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0)
 private data class NovaMessage(val sender: String, val text: String, val time: Long)
 
-private suspend fun uploadNovaMedia(context: Context, uri: Uri, chat: NovaChat, token: String): String {
-    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String): String {
     if (!(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))) {
         throw IllegalStateException("فقط عکس، ویدئو و فایل صوتی پشتیبانی می‌شود.")
     }
-    val bytes = withContext(Dispatchers.IO) {
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalStateException("خواندن فایل ممکن نشد")
-    }
     if (bytes.isEmpty() || bytes.size > 10 * 1024 * 1024) throw IllegalStateException("حجم فایل باید کمتر از ۱۰ مگابایت باشد.")
-    val name = uri.lastPathSegment?.substringAfterLast('/')?.take(80)?.ifBlank { "attachment" } ?: "attachment"
     val body = JSONObject()
         .put("targetType", chat.type)
         .put("targetId", if (chat.type == "direct") "" else chat.id)
         .put("recipient", if (chat.type == "direct") chat.id else "")
-        .put("name", name)
+        .put("name", name.take(80))
         .put("mime", mime)
         .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
     return novaRequest("/api/media", "POST", body, token)
+}
+
+private suspend fun uploadNovaMedia(context: Context, uri: Uri, chat: NovaChat, token: String): String {
+    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+    val bytes = withContext(Dispatchers.IO) {
+        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalStateException("خواندن فایل ممکن نشد")
+    }
+    val name = uri.lastPathSegment?.substringAfterLast('/')?.take(80)?.ifBlank { "attachment" } ?: "attachment"
+    return uploadNovaBytes(bytes, name, mime, chat, token)
 }
 
 private suspend fun openNovaMedia(context: Context, mediaId: String, token: String) {
@@ -386,6 +395,60 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var mediaNotice by remember { mutableStateOf("") }
     var sendingMedia by remember { mutableStateOf(false) }
     var showEmoji by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var voiceFile by remember { mutableStateOf<File?>(null) }
+    fun startVoiceRecording() {
+        try {
+            val file = File(context.cacheDir, "nova_voice_" + System.currentTimeMillis() + ".m4a")
+            val activeRecorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
+            activeRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            activeRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            activeRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            activeRecorder.setAudioSamplingRate(44100)
+            activeRecorder.setOutputFile(file.absolutePath)
+            activeRecorder.prepare()
+            activeRecorder.start()
+            recorder = activeRecorder
+            voiceFile = file
+            recording = true
+            mediaNotice = "در حال ضبط ویس… برای پایان دوباره روی میکروفون بزن."
+        } catch (e: Exception) {
+            recorder?.release()
+            recorder = null
+            recording = false
+            mediaNotice = e.message ?: "شروع ضبط صدا ناموفق بود"
+        }
+    }
+    fun finishVoiceRecording() {
+        val activeRecorder = recorder
+        val file = voiceFile
+        try { activeRecorder?.stop() } catch (_: Exception) { mediaNotice = "ضبط خیلی کوتاه بود؛ دوباره امتحان کن." }
+        try { activeRecorder?.release() } catch (_: Exception) {}
+        recorder = null
+        recording = false
+        if (file != null && file.exists() && file.length() > 0L) {
+            sendingMedia = true
+            scope.launch {
+                try {
+                    uploadNovaBytes(withContext(Dispatchers.IO) { file.readBytes() }, file.name, "audio/mp4", chat, token)
+                    mediaNotice = "ویس ارسال شد"
+                    onRefresh()
+                } catch (e: Exception) { mediaNotice = e.message ?: "ارسال ویس ناموفق بود" }
+                sendingMedia = false
+            }
+        }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceRecording() else mediaNotice = "برای ضبط ویس باید اجازه میکروفون را بدهی."
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            try { recorder?.stop() } catch (_: Exception) {}
+            try { recorder?.release() } catch (_: Exception) {}
+            recorder = null
+        }
+    }
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             sendingMedia = true
@@ -450,7 +513,12 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
                 IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
-                IconButton(onClick = { mediaPicker.launch("audio/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Mic, "ارسال فایل صوتی", tint = Teal) }
+                IconButton(onClick = { mediaPicker.launch("audio/*") }, enabled = !sendingMedia && !recording) { Icon(Icons.Filled.AudioFile, "انتخاب فایل صوتی", tint = Teal) }
+                IconButton(onClick = {
+                    if (recording) finishVoiceRecording()
+                    else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceRecording()
+                    else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                }, enabled = !sendingMedia) { Icon(if (recording) Icons.Filled.StopCircle else Icons.Filled.Mic, if (recording) "پایان ضبط" else "ضبط ویس", tint = if (recording) Color(0xFFD04D58) else Teal) }
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
                 OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text("پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
                 Spacer(Modifier.width(7.dp))
