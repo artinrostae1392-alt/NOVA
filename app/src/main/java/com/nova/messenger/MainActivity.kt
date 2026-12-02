@@ -233,6 +233,7 @@ private suspend fun api(path: String, method: String = "GET", data: JSONObject? 
 private fun NovaApp() {
     var dark by remember { mutableStateOf(true) }
     var token by remember { mutableStateOf<String?>(null) }
+    var liveRefresh by remember { mutableIntStateOf(0) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var target by remember { mutableStateOf("") }
@@ -337,8 +338,38 @@ private fun NovaApp() {
     val primaryText = if (dark) Color(0xFFEAF2F8) else Color(0xFF17212B)
     val secondary = if (dark) Color(0xFF8FA3B8) else Color(0xFF718096)
 
+    LaunchedEffect(token) {
+        val activeToken = token
+        if (activeToken != null) {
+            while (true) {
+                try {
+                    liveEvents(activeToken).collect {
+                        liveRefresh++
+                        notice = "Live connection active"
+                    }
+                } catch (_: Exception) { }
+                delay(2000)
+            }
+        }
+    }
+
+    LaunchedEffect(liveRefresh,selected,target,activeGroupId,activeChannelId,channelDiscussion) {
+        if (liveRefresh > 0 && token != null) {
+            try {
+                when(selected) {
+                    0 -> if(target.isNotBlank()) messages=parseMessages(JSONArray(api("/api/messages?with=${target.trim().lowercase()}",token=token))).reversed()
+                    2 -> if(activeGroupId!=null) groupMessages=parseMessages(JSONArray(api("/api/groups/${activeGroupId}/messages",token=token))).reversed()
+                    3 -> if(activeChannelId!=null && activeChannelJoined) {
+                        if(channelDiscussion) discussionMessages=parseMessages(JSONArray(api("/api/channels/${activeChannelId}/discussion/messages",token=token))).reversed()
+                        else channelPosts=parseMessages(JSONArray(api("/api/channels/${activeChannelId}/posts",token=token))).reversed()
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
     LaunchedEffect(token,selected,target,activeGroupId,activeChannelId,channelDiscussion) {
-        var retryDelay = 1000L
+        var retryDelay = 5000L
         while(token!=null) {
             delay(retryDelay)
             try {
@@ -350,9 +381,9 @@ private fun NovaApp() {
                         else channelPosts=parseMessages(JSONArray(api("/api/channels/${activeChannelId}/posts",token=token))).reversed()
                     }
                 }
-                retryDelay = 1000L
+                retryDelay = 5000L
             } catch(_:Exception) {
-                retryDelay = (retryDelay * 2).coerceAtMost(8000L)
+                retryDelay = (retryDelay * 2).coerceAtMost(15000L)
             }
         }
     }
