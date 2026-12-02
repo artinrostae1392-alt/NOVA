@@ -1,6 +1,9 @@
 package com.nova.messenger
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -63,6 +66,32 @@ private fun parseMessages(array: JSONArray): List<ChatMessage> = (0 until array.
     val media=Regex("""\[\[media:(\d+)\]\]""").find(body)?.groupValues?.get(1)?.toLongOrNull()
     val sticker=Regex("""\[\[sticker:(.+?)\]\]""").find(body)?.groupValues?.get(1)
     ChatMessage(o.getString("from"),body,o.optBoolean("owner"),(0 until tagArray.length()).map { j -> tagArray.getString(j) },colors,o.optString("ownerColor","#5546A8"),media,sticker)
+}
+
+private class VoiceRecorder(private val context: android.content.Context) {
+    private var recorder: MediaRecorder? = null
+    private var output: File? = null
+    fun start() {
+        val file=File(context.cacheDir,"nova-voice-"+System.currentTimeMillis()+".m4a")
+        val mediaRecorder=if(Build.VERSION.SDK_INT>=31) MediaRecorder(context) else MediaRecorder()
+        mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+        mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        mediaRecorder.setOutputFile(file.absolutePath)
+        mediaRecorder.prepare()
+        mediaRecorder.start()
+        recorder=mediaRecorder
+        output=file
+    }
+    fun stop(): File {
+        val file=output ?: throw IllegalStateException("No voice recording found")
+        recorder?.stop()
+        recorder?.release()
+        recorder=null
+        output=null
+        return file
+    }
+    fun cancel() { try { recorder?.stop() } catch(_:Exception) { }; recorder?.release(); recorder=null; output?.delete(); output=null }
 }
 
 private suspend fun uploadMedia(context: android.content.Context, uri: Uri, targetType: String, targetId: String, recipient: String, token: String): String = withContext(Dispatchers.IO) {
@@ -160,6 +189,8 @@ private fun NovaApp() {
     var channelDiscussion by remember { mutableStateOf(false) }
     var discussionMessages by remember { mutableStateOf(listOf<ChatMessage>()) }
     var discussionText by remember { mutableStateOf("") }
+    var voiceRecording by remember { mutableStateOf(false) }
+    var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
     var registerMode by remember { mutableStateOf(true) }
     var selected by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -167,6 +198,11 @@ private fun NovaApp() {
     LaunchedEffect(Unit) {
         serverUrl=context.getSharedPreferences("nova_settings",0).getString("server_url","http://127.0.0.1:8787") ?: "http://127.0.0.1:8787"
         API=serverUrl.trimEnd('/')
+    }
+    val audioPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if(granted) try { voiceRecorder=VoiceRecorder(context).also { it.start() }; voiceRecording=true; notice="Recording voice message…" }
+        catch(e:Exception) { notice=e.message ?: "Could not start recording" }
+        else notice="Microphone permission is required for voice messages"
     }
     val mediaPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if(uri!=null && token!=null) scope.launch {
