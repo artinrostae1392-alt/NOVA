@@ -890,6 +890,18 @@ private fun CallPreviewScreen(
     var micEnabled by remember { mutableStateOf(true) }
     var cameraEnabled by remember { mutableStateOf(true) }
     var speakerEnabled by remember { mutableStateOf(true) }
+    DisposableEffect(speakerEnabled) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val oldMode = audioManager.mode
+        val oldSpeaker = audioManager.isSpeakerphoneOn
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        audioManager.isSpeakerphoneOn = speakerEnabled
+        onDispose {
+            audioManager.isSpeakerphoneOn = oldSpeaker
+            audioManager.mode = oldMode
+        }
+    }
+
     var connectionState by remember { mutableStateOf("در حال اتصال به سرور…") }
     var lastReaction by remember { mutableStateOf("") }
     var showReactions by remember { mutableStateOf(false) }
@@ -902,6 +914,10 @@ private fun CallPreviewScreen(
     var permissionsGranted by remember { mutableStateOf(false) }
     var inviteSent by remember { mutableStateOf(false) }
     var offerStarted by remember { mutableStateOf(false) }
+    var queuedRemoteOffer by remember { mutableStateOf<String?>(null) }
+    var queuedRemoteAnswer by remember { mutableStateOf<String?>(null) }
+    val queuedRemoteIce = remember { mutableStateListOf<JSONObject>() }
+
     val requiredPermissions = remember(isVideo) {
         if (isVideo) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
         else arrayOf(Manifest.permission.RECORD_AUDIO)
@@ -964,10 +980,18 @@ private fun CallPreviewScreen(
                 "call.reject" -> connectionState = "مخاطب تماس را نپذیرفت"
                 "call.end" -> connectionState = "تماس پایان یافت"
                 "call.reaction" -> lastReaction = data.optString("emoji")
-                "call.answer" -> data.optString("sdp").takeIf { it.isNotBlank() }?.let { mediaSession?.acceptAnswer(it) }
-                "call.offer" -> data.optString("sdp").takeIf { it.isNotBlank() }?.let { mediaSession?.acceptOffer(it) }
+                "call.answer" -> data.optString("sdp").takeIf { it.isNotBlank() }?.let {
+                    val activeSession = mediaSession
+                    if (activeSession != null) activeSession.acceptAnswer(it) else queuedRemoteAnswer = it
+                }
+                "call.offer" -> data.optString("sdp").takeIf { it.isNotBlank() }?.let {
+                    val activeSession = mediaSession
+                    if (activeSession != null) activeSession.acceptOffer(it) else queuedRemoteOffer = it
+                }
                 "call.ice" -> data.optString("candidate").takeIf { it.isNotBlank() }?.let {
-                    mediaSession?.addRemoteIce(it, data.optInt("sdpMLineIndex"), data.optString("sdpMid", "0"))
+                    val activeSession = mediaSession
+                    if (activeSession != null) activeSession.addRemoteIce(it, data.optInt("sdpMLineIndex"), data.optString("sdpMid", "0"))
+                    else queuedRemoteIce.add(JSONObject(data.toString()))
                 }
             }
         }, onState = { state ->
@@ -983,16 +1007,37 @@ private fun CallPreviewScreen(
         client = ws
         onDispose { ws.close(); client = null }
     }
+
+    LaunchedEffect(mediaSession) {
+        val activeSession = mediaSession ?: return@LaunchedEffect
+        queuedRemoteOffer?.let { activeSession.acceptOffer(it); queuedRemoteOffer = null }
+        queuedRemoteAnswer?.let { activeSession.acceptAnswer(it); queuedRemoteAnswer = null }
+        if (queuedRemoteIce.isNotEmpty()) {
+            val candidates = queuedRemoteIce.toList()
+            queuedRemoteIce.clear()
+            candidates.forEach {
+                activeSession.addRemoteIce(it.optString("candidate"), it.optInt("sdpMLineIndex"), it.optString("sdpMid", "0"))
+            }
+        }
+    }
     DisposableEffect(mediaSession) {
         onDispose { mediaSession?.close(); mediaSession = null }
     }
     DisposableEffect(localVideoTrack, localRenderer) {
         localVideoTrack?.let { track -> localRenderer?.let(track::addSink) }
-        onDispose { localVideoTrack?.let { track -> localRenderer?.let(track::removeSink) } }
+        onDispose {
+            localVideoTrack?.let { track -> localRenderer?.let(track::removeSink) }
+            localRenderer?.release()
+            localRenderer = null
+        }
     }
     DisposableEffect(remoteVideoTrack, remoteRenderer) {
         remoteVideoTrack?.let { track -> remoteRenderer?.let(track::addSink) }
-        onDispose { remoteVideoTrack?.let { track -> remoteRenderer?.let(track::removeSink) } }
+        onDispose {
+            remoteVideoTrack?.let { track -> remoteRenderer?.let(track::removeSink) }
+            remoteRenderer?.release()
+            remoteRenderer = null
+        }
     }
 
 
