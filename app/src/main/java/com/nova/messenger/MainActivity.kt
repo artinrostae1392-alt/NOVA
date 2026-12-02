@@ -62,7 +62,7 @@ private val Cyan = Color(0xFF66D9EF)
 private var API = "http://127.0.0.1:8787"
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { NovaApp() } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { NovaApp() } } }
 }
 
 private data class NovaGroup(val id:Long,val name:String,val owner:String,val members:Int)
@@ -264,7 +264,6 @@ private fun NovaApp() {
     var channelText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("ابتدا برنامه سرور NOVA را در همین گوشی روشن کنید.") }
-    var serverUrl by remember { mutableStateOf("http://127.0.0.1:8787") }
     var updateInfo by remember { mutableStateOf("بررسی نسخه جدید برنامه") }
     var pendingMediaTarget by remember { mutableStateOf("") }
     var channelDiscussion by remember { mutableStateOf(false) }
@@ -277,10 +276,6 @@ private fun NovaApp() {
     var selected by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        serverUrl=context.getSharedPreferences("nova_settings",0).getString("server_url","http://127.0.0.1:8787") ?: "http://127.0.0.1:8787"
-        API=serverUrl.trimEnd('/')
-    }
     val audioPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if(granted) try { voiceRecorder=VoiceRecorder(context).also { it.start() }; voiceRecording=true; notice="در حال ضبط پیام صوتی…" }
         catch(e:Exception) { notice=e.message ?: "ضبط صدا شروع نشد" }
@@ -430,8 +425,7 @@ private fun NovaApp() {
                         scope.launch {
                             busy = true
                             try {
-                                API=serverUrl.trim().trimEnd('/')
-                                context.getSharedPreferences("nova_settings",0).edit().putString("server_url",API).apply()
+                                API="http://127.0.0.1:8787"
                                 val response = api(if (registerMode) "/api/register" else "/api/login", "POST", JSONObject().put("username", username).put("password", password))
                                 val result = JSONObject(response)
                                 token = result.getString("token")
@@ -466,7 +460,7 @@ private fun NovaApp() {
                                     Column(Modifier.widthIn(max = 300.dp).background(if (item.from == username) Brush.linearGradient(listOf(Color(0xFF245B83), Color(0xFF287CA5))) else Brush.linearGradient(listOf(panel, panel)), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (item.from == username) 18.dp else 5.dp, bottomEnd = if (item.from == username) 5.dp else 18.dp)).padding(13.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (item.from == username) "شما" else "@${item.from}", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            if (item.owner) { Spacer(Modifier.width(5.dp)); Surface(color = runCatching { Color(android.graphics.Color.parseColor(item.ownerColor)) }.getOrDefault(Color(0xFF5546A8)), shape = RoundedCornerShape(6.dp)) { Text("OWNER", Modifier.padding(horizontal=5.dp, vertical=2.dp), color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Bold) } }
+                                            if (item.owner) { Spacer(Modifier.width(5.dp)); Surface(color = runCatching { Color(android.graphics.Color.parseColor(item.ownerColor)) }.getOrDefault(Color(0xFF5546A8)), shape = RoundedCornerShape(6.dp)) { Text("مدیر", Modifier.padding(horizontal=5.dp, vertical=2.dp), color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Bold) } }
                                         }
                                         if (item.tags.isNotEmpty()) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) { item.tags.forEach { tag -> Surface(color=runCatching { Color(android.graphics.Color.parseColor(item.tagColors[tag] ?: "#4CC9D8")) }.getOrDefault(Cyan).copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)) { Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=runCatching { Color(android.graphics.Color.parseColor(item.tagColors[tag] ?: "#4CC9D8")) }.getOrDefault(Cyan),fontSize=10.sp,fontWeight=FontWeight.SemiBold) } } }
                                         if(item.mediaId!=null) MediaAttachmentButton(context,item.mediaId,token!!){notice=it}
@@ -476,7 +470,7 @@ private fun NovaApp() {
                                 }
                             }
                         }
-                        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){ listOf("🔥","💎","🚀","🎉","❤️").forEach { sticker -> TextButton(enabled=target.isNotBlank()&&!busy,onClick={scope.launch{try{api("/api/messages","POST",JSONObject().put("to",target).put("text","[[sticker:$sticker]]"),token);messages=parseMessages(JSONArray(api("/api/messages?with=${target.trim().lowercase()}",token=token))).reversed()}catch(e:Exception){notice=e.message?:"Sticker failed"}}}){Text(sticker,fontSize=20.sp)} } }
+                        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){ listOf("🔥","💎","🚀","🎉","❤️").forEach { sticker -> TextButton(enabled=target.isNotBlank()&&!busy,onClick={scope.launch{try{api("/api/messages","POST",JSONObject().put("to",target).put("text","[[sticker:$sticker]]"),token);messages=parseMessages(JSONArray(api("/api/messages?with=${target.trim().lowercase()}",token=token))).reversed()}catch(e:Exception){notice=e.message?:"ارسال استیکر ناموفق بود"}}}){Text(sticker,fontSize=20.sp)} } }
                         TextButton(enabled=target.isNotBlank(),onClick={
                             scope.launch {
                                 try {
@@ -525,21 +519,21 @@ private fun NovaApp() {
                             Text("یک گروه بسازید و کاربران را دعوت کنید.",color=secondary,fontSize=13.sp)
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(groupName,{groupName=it},label={Text("نام گروه")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                            Button(enabled=groupName.trim().length>=2&&!busy,onClick={scope.launch{busy=true;try{api("/api/groups","POST",JSONObject().put("name",groupName),token);groupName="";val a=JSONArray(api("/api/groups",token=token));groupItems=(0 until a.length()).map{i->val o=a.getJSONObject(i);NovaGroup(o.getLong("id"),o.getString("name"),o.getString("owner"),o.getInt("members"))};notice="Group created"}catch(e:Exception){notice=e.message?:"Could not create group"};busy=false}},modifier=Modifier.fillMaxWidth()){Text("Create group")}
+                            Button(enabled=groupName.trim().length>=2&&!busy,onClick={scope.launch{busy=true;try{api("/api/groups","POST",JSONObject().put("name",groupName),token);groupName="";val a=JSONArray(api("/api/groups",token=token));groupItems=(0 until a.length()).map{i->val o=a.getJSONObject(i);NovaGroup(o.getLong("id"),o.getString("name"),o.getString("owner"),o.getInt("members"))};notice="گروه ساخته شد"}catch(e:Exception){notice=e.message?:"ساخت گروه ناموفق بود"};busy=false}},modifier=Modifier.fillMaxWidth()){Text("ساخت گروه")}
                             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                                 items(groupItems){g->Surface(Modifier.fillMaxWidth().clickable{activeGroupId=g.id;activeGroupName=g.name;activeGroupOwner=g.owner;scope.launch{try{val a=JSONArray(api("/api/groups/${g.id}/messages",token=token));groupMessages=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"باز کردن گروه ناموفق بود"}}},color=panel,shape=RoundedCornerShape(16.dp)){Column(Modifier.padding(14.dp)){Text(g.name,color=primaryText,fontWeight=FontWeight.Bold);Text("${g.members} members · owner @${g.owner}",color=secondary,fontSize=12.sp)}}}
                             }
                         } else {
                             if(activeGroupOwner==username) {
                                 OutlinedTextField(memberToAdd,{memberToAdd=it},label={Text("نام کاربری عضو جدید")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                                OutlinedButton(enabled=memberToAdd.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/groups/${activeGroupId}/members","POST",JSONObject().put("username",memberToAdd),token);notice="عضو اضافه شد";memberToAdd=""}catch(e:Exception){notice=e.message?:"Could not add member"};busy=false}},modifier=Modifier.fillMaxWidth()){Text("Add member")}
+                                OutlinedButton(enabled=memberToAdd.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/groups/${activeGroupId}/members","POST",JSONObject().put("username",memberToAdd),token);notice="عضو اضافه شد";memberToAdd=""}catch(e:Exception){notice=e.message?:"افزودن عضو ناموفق بود"};busy=false}},modifier=Modifier.fillMaxWidth()){Text("افزودن عضو")}
                             } else {
                                 Text("Group owner: @${activeGroupOwner}",color=secondary,fontSize=12.sp)
                             }
                             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                items(groupMessages){item->Row(Modifier.fillMaxWidth(),horizontalArrangement=if(item.from==username)Arrangement.End else Arrangement.Start){Column(Modifier.widthIn(max=300.dp).background(if(item.from==username) Brush.linearGradient(listOf(Color(0xFF245B83),Color(0xFF287CA5))) else Brush.linearGradient(listOf(panel,panel)),RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(item.from==username)18.dp else 5.dp,bottomEnd=if(item.from==username)5.dp else 18.dp)).padding(13.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${item.from}",color=Violet,fontSize=11.sp,fontWeight=FontWeight.Bold);if(item.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("SERVER OWNER",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(item.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){item.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(item.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(item.mediaId!=null) MediaAttachmentButton(context,item.mediaId,token!!){notice=it}else if(item.sticker!=null) Surface(color=Color(0xFF252D4B),shape=RoundedCornerShape(22.dp),shadowElevation=12.dp){Text(item.sticker,Modifier.padding(14.dp),fontSize=54.sp)}else Text(item.text,color=primaryText)}}}
+                                items(groupMessages){item->Row(Modifier.fillMaxWidth(),horizontalArrangement=if(item.from==username)Arrangement.End else Arrangement.Start){Column(Modifier.widthIn(max=300.dp).background(if(item.from==username) Brush.linearGradient(listOf(Color(0xFF245B83),Color(0xFF287CA5))) else Brush.linearGradient(listOf(panel,panel)),RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(item.from==username)18.dp else 5.dp,bottomEnd=if(item.from==username)5.dp else 18.dp)).padding(13.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${item.from}",color=Violet,fontSize=11.sp,fontWeight=FontWeight.Bold);if(item.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("مدیر سرور",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(item.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){item.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(item.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(item.mediaId!=null) MediaAttachmentButton(context,item.mediaId,token!!){notice=it}else if(item.sticker!=null) Surface(color=Color(0xFF252D4B),shape=RoundedCornerShape(22.dp),shadowElevation=12.dp){Text(item.sticker,Modifier.padding(14.dp),fontSize=54.sp)}else Text(item.text,color=primaryText)}}}
                             }
-                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("🔥","💎","🚀","🎉","❤️").forEach{sticker->TextButton(enabled=!busy,onClick={scope.launch{try{api("/api/groups/${activeGroupId}/messages","POST",JSONObject().put("text","[[sticker:$sticker]]"),token);groupMessages=parseMessages(JSONArray(api("/api/groups/${activeGroupId}/messages",token=token))).reversed()}catch(e:Exception){notice=e.message?:"Sticker failed"}}}){Text(sticker,fontSize=20.sp)}}}
+                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("🔥","💎","🚀","🎉","❤️").forEach{sticker->TextButton(enabled=!busy,onClick={scope.launch{try{api("/api/groups/${activeGroupId}/messages","POST",JSONObject().put("text","[[sticker:$sticker]]"),token);groupMessages=parseMessages(JSONArray(api("/api/groups/${activeGroupId}/messages",token=token))).reversed()}catch(e:Exception){notice=e.message?:"ارسال استیکر ناموفق بود"}}}){Text(sticker,fontSize=20.sp)}}}
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 TextButton(onClick={pendingMediaTarget="group:${activeGroupId}";mediaPicker.launch("*/*")},enabled=!busy){Text("پیوست")}
                                 TextButton(onClick={voiceControl("group:"+activeGroupId)},enabled=!busy){Text(if(voiceRecording&&voiceTarget.startsWith("group:"))"توقف ضبط" else "صوت")}
@@ -583,11 +577,11 @@ private fun NovaApp() {
                                 }
                             } else {
                             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                items(channelPosts){post->Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(15.dp)).padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${post.from}",color=Violet,fontWeight=FontWeight.Bold,fontSize=11.sp);if(post.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("SERVER OWNER",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(post.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){post.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(post.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(post.mediaId!=null) MediaAttachmentButton(context,post.mediaId,token!!){notice=it}else Text(post.text,color=primaryText)}}
+                                items(channelPosts){post->Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(15.dp)).padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${post.from}",color=Violet,fontWeight=FontWeight.Bold,fontSize=11.sp);if(post.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("مدیر سرور",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(post.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){post.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(post.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(post.mediaId!=null) MediaAttachmentButton(context,post.mediaId,token!!){notice=it}else Text(post.text,color=primaryText)}}
                             }
                             if(activeChannelOwner==username && !channelDiscussion){
                                 Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={pendingMediaTarget="channel:${activeChannelId}";mediaPicker.launch("*/*")},enabled=!busy){Text("پیوست")}
-                                    TextButton(onClick={voiceControl("channel:"+activeChannelId)},enabled=!busy){Text(if(voiceRecording&&voiceTarget.startsWith("channel:"))"توقف ضبط" else "صوت")};OutlinedTextField(channelText,{channelText=it},label={Text("انتشار پست")},modifier=Modifier.weight(1f));Spacer(Modifier.width(6.dp));Button(enabled=channelText.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/channels/${activeChannelId}/posts","POST",JSONObject().put("text",channelText),token);channelText="";val a=JSONArray(api("/api/channels/${activeChannelId}/posts",token=token));channelPosts=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"Publish failed"};busy=false}}){Text("Post")}}
+                                    TextButton(onClick={voiceControl("channel:"+activeChannelId)},enabled=!busy){Text(if(voiceRecording&&voiceTarget.startsWith("channel:"))"توقف ضبط" else "صوت")};OutlinedTextField(channelText,{channelText=it},label={Text("انتشار پست")},modifier=Modifier.weight(1f));Spacer(Modifier.width(6.dp));Button(enabled=channelText.isNotBlank()&&!busy,onClick={scope.launch{busy=true;try{api("/api/channels/${activeChannelId}/posts","POST",JSONObject().put("text",channelText),token);channelText="";val a=JSONArray(api("/api/channels/${activeChannelId}/posts",token=token));channelPosts=parseMessages(a).reversed()}catch(e:Exception){notice=e.message?:"انتشار ناموفق بود"};busy=false}}){Text("انتشار")}}
                             }
                             }
                         }
@@ -614,7 +608,7 @@ private fun NovaApp() {
                         Spacer(Modifier.height(12.dp))
                         Text(notice, color = secondary, fontSize = 12.sp)
                         Spacer(Modifier.height(18.dp))
-                        OutlinedButton(onClick = { token = null; password = ""; messages = emptyList(); notice = "از حساب خارج شدید" }) { Text("Sign out") }
+                        OutlinedButton(onClick = { token = null; password = ""; messages = emptyList(); notice = "از حساب خارج شدید" }) { Text("خروج از حساب") }
                     }
                 }
                 if (notice.isNotBlank() && token == null) { Spacer(Modifier.height(12.dp)); Text(notice, color = secondary, fontSize = 12.sp) }
