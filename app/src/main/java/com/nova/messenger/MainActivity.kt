@@ -215,6 +215,10 @@ private fun NovaRoot() {
     var active by remember { mutableStateOf<NovaChat?>(null) }
     var callTarget by remember { mutableStateOf<NovaChat?>(null) }
     var callMode by remember { mutableStateOf("video") }
+    var incomingCaller by remember { mutableStateOf("") }
+    var incomingMode by remember { mutableStateOf("audio") }
+    var isIncomingCall by remember { mutableStateOf(false) }
+    var incomingCallClient by remember { mutableStateOf<CallSignalingClient?>(null) }
     var messages by remember { mutableStateOf(listOf<NovaMessage>()) }
     var draft by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf("") }
@@ -351,6 +355,29 @@ private fun NovaRoot() {
         }
     }
 
+    DisposableEffect(token, serverUrl) {
+        val auth = token
+        if (auth == null) {
+            onDispose { }
+        } else {
+            val socket = CallSignalingClient(serverUrl, auth, onEvent = { event ->
+                if (event.optString("type") == "call.invite") {
+                    val caller = event.optString("from").trim()
+                    val data = event.optJSONObject("data") ?: JSONObject()
+                    if (caller.isNotBlank()) {
+                        incomingCaller = caller
+                        incomingMode = if (data.optString("mode") == "video") "video" else "audio"
+                    }
+                }
+            }, onState = { })
+            incomingCallClient = socket
+            onDispose {
+                socket.close()
+                incomingCallClient = null
+            }
+        }
+    }
+
     MaterialTheme(colorScheme = scheme) {
         if (token == null) {
             AuthScreen(me, { me = it }, displayName, { displayName = it }, phoneNumber, { phoneNumber = it }, password, { password = it }, register, { register = it }, busy, notice, serverUrl, { serverUrl = it }, { raw ->
@@ -378,7 +405,7 @@ private fun NovaRoot() {
                 }
             })
         } else if (callTarget != null) {
-            CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), onBack = { callTarget = null }, onNotice = { notice = it })
+            CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), isIncoming = isIncomingCall, onBack = { callTarget = null; isIncomingCall = false }, onNotice = { notice = it })
         } else if (active != null) {
             ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy,
                 onBack = { active = null; loadHome() },
@@ -479,6 +506,39 @@ private fun NovaRoot() {
                     }
                 }
             }
+        }
+
+        if (incomingCaller.isNotBlank() && token != null && callTarget == null) {
+            AlertDialog(
+                onDismissRequest = {
+                    incomingCallClient?.send("call.reject", incomingCaller)
+                    incomingCaller = ""
+                },
+                title = { Text("تماس ورودی") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(incomingCaller + " با شما تماس " + if (incomingMode == "video") "تصویری" else "صوتی" + " گرفته است.")
+                        Text("برای پاسخ، مجوزهای لازم را تأیید کنید.", color = Muted, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val caller = incomingCaller
+                        val mode = incomingMode
+                        incomingCallClient?.send("call.accept", caller)
+                        callTarget = NovaChat(caller, caller)
+                        callMode = mode
+                        isIncomingCall = true
+                        incomingCaller = ""
+                    }) { Text("پاسخ") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        incomingCallClient?.send("call.reject", incomingCaller)
+                        incomingCaller = ""
+                    }) { Text("رد تماس") }
+                }
+            )
         }
 
         if (showUpdateDialog && updateInfo != null) {
@@ -818,6 +878,7 @@ private fun CallPreviewScreen(
     mode: String,
     serverUrl: String,
     token: String,
+    isIncoming: Boolean = false,
     onBack: () -> Unit,
     onNotice: (String) -> Unit
 ) {
@@ -906,7 +967,7 @@ private fun CallPreviewScreen(
         }, onState = { state ->
             connectionState = when (state) {
                 "connected" -> {
-                    if (!inviteSent) { inviteSent = true; client?.send("call.invite", chat.id, JSONObject().put("mode", mode)) }
+                    if (!isIncoming && !inviteSent) { inviteSent = true; client?.send("call.invite", chat.id, JSONObject().put("mode", mode)) }
                     "متصل به سرور · در انتظار پاسخ"
                 }
                 "closed" -> "ارتباط با سرور بسته شد"
