@@ -469,7 +469,7 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayNa
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Text(if (register) "ساخت حساب جدید" else "خوش برگشتی", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
                     OutlinedTextField(serverUrl, onServerUrlChange, Modifier.fillMaxWidth(), label = { Text("نشانی سرور") }, placeholder = { Text("http://127.0.0.1:8787") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                    TextButton(onClick = onSaveServerUrl, modifier = Modifier.align(Alignment.End)) { Text("ذخیره نشانی سرور") }
+                    TextButton(onClick = { onSaveServerUrl(serverUrl) }, modifier = Modifier.align(Alignment.End)) { Text("ذخیره نشانی سرور") }
                     OutlinedTextField(username, onUsername, Modifier.fillMaxWidth(), label = { Text("نام کاربری") }, singleLine = true, shape = RoundedCornerShape(14.dp))
                     if (register) {
                         OutlinedTextField(displayName, onDisplayName, Modifier.fillMaxWidth(), label = { Text("اسم نمایشی شما") }, singleLine = true, shape = RoundedCornerShape(14.dp))
