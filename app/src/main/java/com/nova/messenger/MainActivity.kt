@@ -317,8 +317,9 @@ private fun NovaApp() {
     val secondary = if (dark) Color(0xFF8FA3B8) else Color(0xFF718096)
 
     LaunchedEffect(token,selected,target,activeGroupId,activeChannelId,channelDiscussion) {
+        var retryDelay = 1000L
         while(token!=null) {
-            delay(1000)
+            delay(retryDelay)
             try {
                 when(selected) {
                     0 -> if(target.isNotBlank()) messages=parseMessages(JSONArray(api("/api/messages?with=${target.trim().lowercase()}",token=token))).reversed()
@@ -328,7 +329,10 @@ private fun NovaApp() {
                         else channelPosts=parseMessages(JSONArray(api("/api/channels/${activeChannelId}/posts",token=token))).reversed()
                     }
                 }
-            } catch(_:Exception) { }
+                retryDelay = 1000L
+            } catch(_:Exception) {
+                retryDelay = (retryDelay * 2).coerceAtMost(8000L)
+            }
         }
     }
 
