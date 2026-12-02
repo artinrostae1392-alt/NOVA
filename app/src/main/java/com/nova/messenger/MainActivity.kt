@@ -47,6 +47,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
+import java.security.MessageDigest
 
 @Volatile private var NOVA_API = "http://127.0.0.1:8787"
 private val Teal = Color(0xFF168C83)
@@ -319,6 +320,21 @@ private fun NovaRoot() {
                         if (!file.exists() || file.length() < 1000L) throw IllegalStateException("فایل آپدیت ناقص است")
                         val signature = file.inputStream().use { input -> byteArrayOf(input.read().toByte(), input.read().toByte()) }
                         if (signature[0] != 0x50.toByte() || signature[1] != 0x4b.toByte()) throw IllegalStateException("فایل دریافتی APK معتبر نیست")
+                        val expectedHash = updateInfo?.optString("sha256").orEmpty().lowercase()
+                        if (!expectedHash.matches(Regex("[0-9a-f]{64}"))) throw IllegalStateException("اطلاعات امنیتی نسخه در سرور معتبر نیست")
+                        val actualHash = file.inputStream().use { input ->
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            val buffer = ByteArray(8192)
+                            while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+                            digest.digest().joinToString("") { "%02x".format(it) }
+                        }
+                        if (actualHash != expectedHash) throw IllegalStateException("فایل آپدیت با اطلاعات سرور مطابقت ندارد؛ نصب متوقف شد")
+                        @Suppress("DEPRECATION")
+                        val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                            ?: throw IllegalStateException("ساختار APK قابل شناسایی نیست")
+                        if (archive.packageName != context.packageName || archive.versionCode <= context.packageManager.getPackageInfo(context.packageName, 0).versionCode) {
+                            throw IllegalStateException("این فایل برای به‌روزرسانی همین برنامه و نسخه فعلی نیست")
+                        }
                         file
                     } finally { connection.disconnect() }
                 }
