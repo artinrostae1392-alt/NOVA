@@ -378,8 +378,7 @@ private fun NovaRoot() {
                 }
             })
         } else if (callTarget != null) {
-            CallPreviewScreen(chat = callTarget!!, mode = callMode, onBack = { callTarget = null },
-                onTryAgain = { notice = "اتصال رسانه‌ای هنوز به سرور عمومی و TURN متصل نشده است." })
+            CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), onBack = { callTarget = null }, onNotice = { notice = it })
         } else if (active != null) {
             ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy,
                 onBack = { active = null; loadHome() },
@@ -814,73 +813,142 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
 }
 
 @Composable
-private fun CallPreviewScreen(chat: NovaChat, mode: String, onBack: () -> Unit, onTryAgain: () -> Unit) {
+private fun CallPreviewScreen(
+    chat: NovaChat,
+    mode: String,
+    serverUrl: String,
+    token: String,
+    onBack: () -> Unit,
+    onNotice: (String) -> Unit
+) {
     val isVideo = mode == "video"
-    val reactions = listOf("❤️", "😂", "🔥", "👍", "👏", "😍", "🎉", "🥳")
-    var selectedReaction by remember { mutableStateOf("❤️") }
+    val reactions = listOf("❤️", "😂", "🔥", "👍", "👏", "😍", "🎉", "🥳", "🥰", "✨")
     var micEnabled by remember { mutableStateOf(true) }
     var cameraEnabled by remember { mutableStateOf(true) }
     var speakerEnabled by remember { mutableStateOf(true) }
-    Box(Modifier.fillMaxSize().background(Color(0xFF101A27))) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    var connectionState by remember { mutableStateOf("در حال اتصال به سرور…") }
+    var lastReaction by remember { mutableStateOf("") }
+    var showReactions by remember { mutableStateOf(false) }
+    var client by remember { mutableStateOf<CallSignalingClient?>(null) }
+
+    DisposableEffect(serverUrl, token, chat.id) {
+        val ws = CallSignalingClient(serverUrl, token, onEvent = { event ->
+            when (event.optString("type")) {
+                "call.accept" -> connectionState = "تماس پذیرفته شد"
+                "call.reject" -> connectionState = "مخاطب تماس را نپذیرفت"
+                "call.end" -> connectionState = "تماس پایان یافت"
+                "call.reaction" -> lastReaction = event.optJSONObject("data")?.optString("emoji").orEmpty()
+                "call.offer", "call.answer", "call.ice" -> connectionState = "پیام اتصال دریافت شد"
+            }
+        }, onState = { state ->
+            connectionState = when (state) {
+                "connected" -> "متصل به سرور · در انتظار پاسخ"
+                "closed" -> "ارتباط با سرور بسته شد"
+                else -> if (state.startsWith("error")) "اتصال به سرور برقرار نشد" else state
+            }
+        })
+        client = ws
+        onDispose { ws.close(); client = null }
+    }
+
+    LaunchedEffect(client, chat.id, mode) {
+        client?.send("call.invite", chat.id, JSONObject().put("mode", mode).put("createdAt", System.currentTimeMillis()))
+    }
+
+    fun sendReaction(emoji: String) {
+        lastReaction = emoji
+        showReactions = false
+        if (client?.send("call.reaction", chat.id, JSONObject().put("emoji", emoji)) != true) {
+            onNotice("واکنش روی صفحه نمایش داده شد؛ ارتباط با سرور برقرار نیست.")
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF0B1420), Color(0xFF153344), Color(0xFF101A29)))
+    )) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
+                IconButton(onClick = { client?.send("call.end", chat.id); onBack() }) {
+                    Icon(Icons.Filled.Close, "بستن تماس", tint = White)
+                }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (isVideo) "تماس تصویری NOVA" else "تماس صوتی NOVA", color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("گفت‌وگوی خصوصی با " + chat.name, color = Color(0xFF9FB2C4), fontSize = 11.sp)
+                    Text(if (isVideo) "تماس تصویری" else "تماس صوتی", color = White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("NOVA · ارتباط خصوصی", color = Color(0xFF9DB5C4), fontSize = 11.sp)
                 }
-                Icon(Icons.Filled.Lock, null, tint = Color(0xFF72D7C8))
+                Icon(Icons.Filled.Lock, null, tint = Color(0xFF72D8C9))
             }
-            Spacer(Modifier.height(34.dp))
-            Box(Modifier.size(142.dp).background(Color(0xFF203448), CircleShape), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(122.dp).background(Color(0xFF2D5264), CircleShape), contentAlignment = Alignment.Center) {
-                    Text(chat.name.take(1).uppercase(), color = White, fontSize = 54.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-            Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 23.sp)
-            Text("در انتظار اتصال رسانه‌ای", color = Color(0xFF9FB2C4), fontSize = 13.sp)
-            Spacer(Modifier.height(28.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2A3A)), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Info, null, tint = Color(0xFF78D6C8))
-                        Spacer(Modifier.width(8.dp))
-                        Text("اتصال تماس هنوز فعال نشده", color = White, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(22.dp))
+            Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF172B3B), RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(142.dp).background(Color(0xFF25485A), CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(118.dp).background(Color(0xFF327080), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(chat.name.take(1).uppercase(), color = White, fontSize = 52.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Text("رابط تماس آماده شده، اما انتقال تصویر و صدا تا راه‌اندازی WebRTC و سرور عمومی TURN برقرار نمی‌شود.", color = Color(0xFFB7C5D1), fontSize = 12.sp, lineHeight = 19.sp)
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-            if (isVideo) {
-                Text("واکنش‌های تماس", color = Color(0xFFDCE6EF), fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    reactions.forEach { emoji ->
-                        Surface(color = if (selectedReaction == emoji) Color(0xFF31566A) else Color(0xFF1B2A3A),
-                            shape = CircleShape, modifier = Modifier.size(39.dp).clickable { selectedReaction = emoji }) {
-                            Box(contentAlignment = Alignment.Center) { Text(emoji, fontSize = 20.sp) }
+                    Spacer(Modifier.height(20.dp))
+                    Text(chat.name, color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(connectionState, color = Color(0xFFB3C6D1), fontSize = 12.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Surface(color = Color(0xFF203D4A), shape = RoundedCornerShape(24.dp)) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).background(if (connectionState.contains("متصل")) Color(0xFF58D6A5) else Color(0xFFE7B45E), CircleShape))
+                            Spacer(Modifier.width(8.dp))
+                            Text("وضعیت سیگنالینگ", color = Color(0xFFD5E4E9), fontSize = 11.sp)
                         }
                     }
                 }
-                Text("واکنش انتخاب‌شده: " + selectedReaction, color = Color(0xFF91A8B9), fontSize = 11.sp)
+                if (lastReaction.isNotBlank()) Text(lastReaction, fontSize = 54.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
+                if (isVideo && !cameraEnabled) {
+                    Surface(color = Color(0xCC0B1420), shape = RoundedCornerShape(14.dp), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)) {
+                        Text("دوربین خاموش است", color = White, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                    }
+                }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(14.dp))
+            if (isVideo) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("واکنش سریع", color = Color(0xFFDDE9EE), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showReactions = !showReactions }) {
+                        Icon(Icons.Filled.EmojiEmotions, null, tint = Color(0xFF72D8C9))
+                        Text(if (showReactions) "بستن" else "همه واکنش‌ها", color = Color(0xFF9FE4DA))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    reactions.take(5).forEach { emoji ->
+                        Surface(color = if (lastReaction == emoji) Color(0xFF315A6A) else Color(0xFF203646), shape = CircleShape, modifier = Modifier.size(44.dp).clickable { sendReaction(emoji) }) {
+                            Box(contentAlignment = Alignment.Center) { Text(emoji, fontSize = 21.sp) }
+                        }
+                    }
+                }
+                if (showReactions) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(color = Color(0xFF1B3040), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(10.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                reactions.take(5).forEach { emoji -> Text(emoji, fontSize = 25.sp, modifier = Modifier.clickable { sendReaction(emoji) }.padding(5.dp)) }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                reactions.drop(5).forEach { emoji -> Text(emoji, fontSize = 25.sp, modifier = Modifier.clickable { sendReaction(emoji) }.padding(5.dp)) }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 CallControl(Icons.Filled.Mic, "میکروفون", micEnabled) { micEnabled = !micEnabled }
                 if (isVideo) CallControl(Icons.Filled.Videocam, "دوربین", cameraEnabled) { cameraEnabled = !cameraEnabled }
                 CallControl(Icons.Filled.VolumeUp, "بلندگو", speakerEnabled) { speakerEnabled = !speakerEnabled }
-                Surface(color = Color(0xFFCB4055), shape = CircleShape, modifier = Modifier.size(58.dp).clickable(onClick = onBack)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.CallEnd, "پایان", tint = White, modifier = Modifier.size(27.dp)) }
+                Surface(color = Color(0xFFD94D61), shape = CircleShape, modifier = Modifier.size(58.dp).clickable { client?.send("call.end", chat.id); onBack() }) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.CallEnd, "پایان تماس", tint = White, modifier = Modifier.size(27.dp)) }
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            OutlinedButton(onClick = onTryAgain, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB7DCD7))) { Text("بررسی وضعیت اتصال") }
+            Spacer(Modifier.height(12.dp))
+            Text("سیگنالینگ فعال است؛ تصویر و صدای زنده هنوز به اتصال کامل WebRTC و TURN نیاز دارد.", color = Color(0xFF91A8B8), fontSize = 10.sp, lineHeight = 15.sp)
         }
     }
 }
-
 @Composable
 private fun CallControl(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
