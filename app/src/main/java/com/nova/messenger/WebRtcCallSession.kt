@@ -38,6 +38,7 @@ class WebRtcCallSession(
 ) {
     private val appContext = context.applicationContext
     private val egl = EglBase.create()
+    val eglContext: EglBase.Context get() = egl.eglBaseContext
     private val factory: PeerConnectionFactory
     private val peer: PeerConnection
     private val audioSource: AudioSource
