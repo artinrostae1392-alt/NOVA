@@ -939,9 +939,23 @@ private fun CallPreviewScreen(
     LaunchedEffect(permissionsGranted, isVideo) {
         if (!permissionsGranted || mediaSession != null) return@LaunchedEffect
         try {
-            val ice = listOf(org.webrtc.PeerConnection.IceServer.builder(
-                "stun:stun.l.google.com:19302"
-            ).createIceServer())
+            val callPrefs = context.getSharedPreferences("nova_session", Context.MODE_PRIVATE)
+            val iceBuilder = mutableListOf(
+                org.webrtc.PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
+            )
+            val turnUrls = callPrefs.getString("turn_urls", "").orEmpty()
+                .split(",", "\\n", ";").map { it.trim() }.filter { it.startsWith("turn:") || it.startsWith("turns:") }
+            val turnUser = callPrefs.getString("turn_username", "").orEmpty().trim()
+            val turnPassword = callPrefs.getString("turn_password", "").orEmpty()
+            if (turnUrls.isNotEmpty() && turnUser.isNotBlank() && turnPassword.isNotBlank()) {
+                turnUrls.forEach { url ->
+                    iceBuilder.add(org.webrtc.PeerConnection.IceServer.builder(url)
+                        .setUsername(turnUser)
+                        .setPassword(turnPassword)
+                        .createIceServer())
+                }
+            }
+            val ice = iceBuilder
             val media = WebRtcCallSession(
                 context = context,
                 iceServers = ice,
@@ -1216,6 +1230,30 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
                 OutlinedTextField(editedServerUrl, { editedServerUrl = it }, Modifier.fillMaxWidth(), label = { Text("نشانی سرور NOVA") }, placeholder = { Text("http://192.168.1.10:8787") }, singleLine = true)
                 Text("برای سروری که روی گوشی دیگری اجرا می‌شود، IP همان گوشی و درگاه 8787 را وارد کن.", color = Muted, fontSize = 11.sp)
                 OutlinedButton(onClick = { onSaveServerUrl(editedServerUrl) }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره نشانی سرور") }
+            }
+        }
+        val callPrefs = LocalContext.current.getSharedPreferences("nova_session", Context.MODE_PRIVATE)
+        var editedTurnUrls by remember { mutableStateOf(callPrefs.getString("turn_urls", "").orEmpty()) }
+        var editedTurnUser by remember { mutableStateOf(callPrefs.getString("turn_username", "").orEmpty()) }
+        var editedTurnPassword by remember { mutableStateOf(callPrefs.getString("turn_password", "").orEmpty()) }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("تنظیمات تماس اینترنتی (TURN)", color = Ink, fontWeight = FontWeight.Bold)
+                Text("برای تماس مطمئن بین اینترنت‌های مختلف، اطلاعات TURN معتبر لازم است. این اطلاعات را از سرویس‌دهنده TURN بگیر؛ STUN به‌تنهایی کافی نیست.", color = Muted, fontSize = 11.sp)
+                OutlinedTextField(editedTurnUrls, { editedTurnUrls = it }, Modifier.fillMaxWidth(), label = { Text("نشانی‌های TURN") }, placeholder = { Text("turn:host:3478, turns:host:5349") }, minLines = 2)
+                OutlinedTextField(editedTurnUser, { editedTurnUser = it }, Modifier.fillMaxWidth(), label = { Text("نام کاربری TURN") }, singleLine = true)
+                OutlinedTextField(editedTurnPassword, { editedTurnPassword = it }, Modifier.fillMaxWidth(), label = { Text("رمز عبور TURN") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                Button(onClick = {
+                    val urls = editedTurnUrls.split(",", "\\n", ";").map { it.trim() }.filter { it.isNotBlank() }
+                    val valid = urls.all { it.startsWith("turn:") || it.startsWith("turns:") }
+                    if (urls.isNotEmpty() && (!valid || editedTurnUser.isBlank() || editedTurnPassword.isBlank())) {
+                        editedTurnUrls = urls.joinToString(", ")
+                    } else {
+                        callPrefs.edit().putString("turn_urls", urls.joinToString(","))
+                            .putString("turn_username", editedTurnUser.trim())
+                            .putString("turn_password", editedTurnPassword).apply()
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره تنظیمات تماس") }
             }
         }
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
