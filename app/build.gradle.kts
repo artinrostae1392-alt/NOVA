@@ -3,6 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val releaseStoreFile = System.getenv("NOVA_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("NOVA_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("NOVA_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("NOVA_KEY_PASSWORD")
+
 android {
     namespace = "com.nova.messenger"
     compileSdk = 35
@@ -10,8 +16,29 @@ android {
         applicationId = "com.nova.messenger"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.0.9"
+        versionCode = 16
+        versionName = "1.1.0"
+    }
+    signingConfigs {
+        if (!releaseStoreFile.isNullOrBlank() &&
+            !releaseStorePassword.isNullOrBlank() &&
+            !releaseKeyAlias.isNullOrBlank() &&
+            !releaseKeyPassword.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (signingConfigs.findByName("release") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
