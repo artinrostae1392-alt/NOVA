@@ -5,7 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -20,21 +21,55 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 private val Violet = Color(0xFF7567F8)
 private val Cyan = Color(0xFF4CC9D8)
+private const val API = "http://127.0.0.1:8787"
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent { NovaApp() }
-    }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { NovaApp() } }
+}
+
+private data class ChatMessage(val from: String, val text: String)
+
+private suspend fun api(path: String, method: String = "GET", data: JSONObject? = null, token: String? = null): String = withContext(Dispatchers.IO) {
+    val connection = URL(API + path).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = method
+        connection.connectTimeout = 4000
+        connection.readTimeout = 5000
+        connection.setRequestProperty("Content-Type", "application/json")
+        if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
+        if (data != null) { connection.doOutput = true; connection.outputStream.use { it.write(data.toString().toByteArray()) } }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+        if (code !in 200..299) throw IllegalStateException(JSONObject(response).optString("error", "Request failed ($code)"))
+        response
+    } finally { connection.disconnect() }
 }
 
 @Composable
 private fun NovaApp() {
-    var selected by remember { mutableIntStateOf(0) }
     var dark by remember { mutableStateOf(true) }
+    var token by remember { mutableStateOf<String?>(null) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("Start NOVA Server on this phone first.") }
+    var registerMode by remember { mutableStateOf(true) }
+    var selected by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     val bg = if (dark) Color(0xFF0D1020) else Color(0xFFF5F6FC)
     val panel = if (dark) Color(0xFF171B30) else Color.White
     val primaryText = if (dark) Color.White else Color(0xFF171A2B)
@@ -42,61 +77,111 @@ private fun NovaApp() {
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Violet, background = bg, surface = panel) else lightColorScheme(primary = Violet, background = bg, surface = panel)) {
         Scaffold(containerColor = bg, bottomBar = {
-            NavigationBar(containerColor = panel) {
+            if (token != null) NavigationBar(containerColor = panel) {
                 NavigationBarItem(selected == 0, { selected = 0 }, icon = { Icon(Icons.Outlined.ChatBubbleOutline, null) }, label = { Text("Chats") })
-                NavigationBarItem(selected == 1, { selected = 1 }, icon = { Icon(Icons.Outlined.Group, null) }, label = { Text("Contacts") })
+                NavigationBarItem(selected == 1, { selected = 1 }, icon = { Icon(Icons.Outlined.Group, null) }, label = { Text("New chat") })
                 NavigationBarItem(selected == 2, { selected = 2 }, icon = { Icon(Icons.Outlined.Settings, null) }, label = { Text("Settings") })
             }
         }) { padding ->
             Column(Modifier.fillMaxSize().background(bg).padding(padding).padding(horizontal = 22.dp)) {
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Violet, Cyan)), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                        Text("N", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
-                    }
+                    Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Violet, Cyan)), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Text("N", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("NOVA", color = primaryText, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text("Your space to connect", color = secondary, fontSize = 12.sp)
+                        Text("Connect beyond distance", color = secondary, fontSize = 12.sp)
                     }
                     TextButton(onClick = { dark = !dark }) { Text(if (dark) "Light" else "Dark") }
                 }
-                Spacer(Modifier.height(30.dp))
-                when (selected) {
+                Spacer(Modifier.height(24.dp))
+                if (token == null) {
+                    Text(if (registerMode) "Create account" else "Welcome back", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    Text("Local test server · Android", color = secondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(18.dp))
+                    OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(password, { password = it }, label = { Text("Password · 8+ characters") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(16.dp))
+                    Button(enabled = !busy, onClick = {
+                        scope.launch {
+                            busy = true
+                            try {
+                                val response = api(if (registerMode) "/api/register" else "/api/login", "POST", JSONObject().put("username", username).put("password", password))
+                                val result = JSONObject(response)
+                                token = result.getString("token")
+                                username = result.getString("username")
+                                notice = "Signed in as @$username"
+                            } catch (e: Exception) { notice = e.message ?: "Connection error" }
+                            busy = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Please wait…" else if (registerMode) "Create account" else "Sign in") }
+                    TextButton(onClick = { registerMode = !registerMode }) { Text(if (registerMode) "Already registered? Sign in" else "Create an account") }
+                } else when (selected) {
                     0 -> {
-                        Text("Messages", color = primaryText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Your conversations will appear here.", color = secondary)
-                        Spacer(Modifier.height(22.dp))
-                        Box(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(22.dp)).padding(20.dp)) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                                Box(Modifier.size(68.dp).background(Violet.copy(alpha = .15f), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Outlined.ChatBubbleOutline, null, tint = Violet, modifier = Modifier.size(32.dp))
-                                }
-                                Spacer(Modifier.height(14.dp))
-                                Text("Welcome to NOVA", color = primaryText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                                Spacer(Modifier.height(6.dp))
-                                Text("The first version is being prepared. Real accounts and live messaging will be connected in the next development milestone.", color = secondary, fontSize = 13.sp)
+                        Text("Messages", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                        Text("Signed in as @$username", color = secondary, fontSize = 13.sp)
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(target, { target = it }, label = { Text("Chat with username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(enabled = !busy && target.isNotBlank(), onClick = {
+                            scope.launch {
+                                busy = true
+                                try {
+                                    val array = JSONArray(api("/api/messages?with=${target.trim().lowercase()}", token = token))
+                                    messages = (0 until array.length()).map { i -> val o = array.getJSONObject(i); ChatMessage(o.getString("from"), o.getString("text")) }.reversed()
+                                    notice = "Conversation loaded"
+                                } catch (e: Exception) { notice = e.message ?: "Could not load messages" }
+                                busy = false
                             }
+                        }) { Text("Load conversation") }
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(messages) { item ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (item.from == username) Arrangement.End else Arrangement.Start) {
+                                    Column(Modifier.widthIn(max = 280.dp).background(panel, RoundedCornerShape(16.dp)).padding(12.dp)) {
+                                        Text(if (item.from == username) "You" else "@${item.from}", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(item.text, color = primaryText)
+                                    }
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(message, { message = it }, label = { Text("Message") }, modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(8.dp))
+                            Button(enabled = !busy && target.isNotBlank() && message.isNotBlank(), onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        api("/api/messages", "POST", JSONObject().put("to", target).put("text", message), token)
+                                        message = ""
+                                        val array = JSONArray(api("/api/messages?with=${target.trim().lowercase()}", token = token))
+                                        messages = (0 until array.length()).map { i -> val o = array.getJSONObject(i); ChatMessage(o.getString("from"), o.getString("text")) }.reversed()
+                                        notice = "Message sent"
+                                    } catch (e: Exception) { notice = e.message ?: "Send failed" }
+                                    busy = false
+                                }
+                            }) { Text("Send") }
                         }
                     }
                     1 -> {
-                        Text("Contacts", color = primaryText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Contact discovery will be available after account and API setup.", color = secondary)
+                        Text("Start a chat", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                        Text("Enter a registered username on this same test server.", color = secondary)
+                        Spacer(Modifier.height(16.dp))
+                        OutlinedTextField(target, { target = it }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = { selected = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Open chat") }
                     }
                     else -> {
-                        Text("Settings", color = primaryText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(16.dp))
-                        Text("Appearance", color = primaryText, fontWeight = FontWeight.SemiBold)
-                        Text("Switch between light and dark themes using the control in the top bar.", color = secondary, fontSize = 13.sp)
+                        Text("Settings", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                        Text("Account: @$username", color = secondary)
+                        Spacer(Modifier.height(12.dp))
+                        Text(notice, color = secondary, fontSize = 12.sp)
                         Spacer(Modifier.height(18.dp))
-                        Text("Language", color = primaryText, fontWeight = FontWeight.SemiBold)
-                        Text("English now · Persian RTL support is planned for the next UI milestone.", color = secondary, fontSize = 13.sp)
+                        OutlinedButton(onClick = { token = null; password = ""; messages = emptyList(); notice = "Signed out" }) { Text("Sign out") }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                Text("NOVA • Early access 0.1.0", color = secondary, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp))
+                if (notice.isNotBlank() && token == null) { Spacer(Modifier.height(12.dp)); Text(notice, color = secondary, fontSize = 12.sp) }
+                Spacer(Modifier.height(12.dp))
+                Text(if (token == null) "NOVA · Preview 0.2.0" else notice, color = secondary, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
             }
         }
     }
