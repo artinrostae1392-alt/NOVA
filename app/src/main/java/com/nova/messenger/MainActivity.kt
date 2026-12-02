@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.webrtc.SurfaceViewRenderer
 import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
@@ -893,6 +895,10 @@ private fun CallPreviewScreen(
     var showReactions by remember { mutableStateOf(false) }
     var client by remember { mutableStateOf<CallSignalingClient?>(null) }
     var mediaSession by remember { mutableStateOf<WebRtcCallSession?>(null) }
+    var localVideoTrack by remember { mutableStateOf<org.webrtc.VideoTrack?>(null) }
+    var remoteVideoTrack by remember { mutableStateOf<org.webrtc.VideoTrack?>(null) }
+    var localRenderer by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
+    var remoteRenderer by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
     var permissionsGranted by remember { mutableStateOf(false) }
     var inviteSent by remember { mutableStateOf(false) }
     var offerStarted by remember { mutableStateOf(false) }
@@ -922,8 +928,8 @@ private fun CallPreviewScreen(
             val media = WebRtcCallSession(
                 context = context,
                 iceServers = ice,
-                onLocalVideo = { },
-                onRemoteVideo = { },
+                onLocalVideo = { localVideoTrack = it },
+                onRemoteVideo = { remoteVideoTrack = it },
                 onLocalAudio = { },
                 onLocalOffer = { sdp -> client?.send("call.offer", chat.id, JSONObject().put("sdp", sdp)) },
                 onLocalAnswer = { sdp -> client?.send("call.answer", chat.id, JSONObject().put("sdp", sdp)) },
@@ -980,6 +986,14 @@ private fun CallPreviewScreen(
     DisposableEffect(mediaSession) {
         onDispose { mediaSession?.close(); mediaSession = null }
     }
+    DisposableEffect(localVideoTrack, localRenderer) {
+        localVideoTrack?.let { track -> localRenderer?.let(track::addSink) }
+        onDispose { localVideoTrack?.let { track -> localRenderer?.let(track::removeSink) } }
+    }
+    DisposableEffect(remoteVideoTrack, remoteRenderer) {
+        remoteVideoTrack?.let { track -> remoteRenderer?.let(track::addSink) }
+        onDispose { remoteVideoTrack?.let { track -> remoteRenderer?.let(track::removeSink) } }
+    }
 
 
 
@@ -1008,6 +1022,19 @@ private fun CallPreviewScreen(
             Spacer(Modifier.height(22.dp))
             Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF172B3B), RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (isVideo && remoteVideoTrack != null) {
+                    AndroidView(
+                        factory = { view ->
+                            SurfaceViewRenderer(view).also {
+                                it.init(mediaSession!!.eglContext, null)
+                                it.setEnableHardwareScaler(true)
+                                it.setMirror(false)
+                                remoteRenderer = it
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                     Box(Modifier.size(142.dp).background(Color(0xFF25485A), CircleShape), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(118.dp).background(Color(0xFF327080), CircleShape), contentAlignment = Alignment.Center) {
                             Text(chat.name.take(1).uppercase(), color = White, fontSize = 52.sp, fontWeight = FontWeight.Bold)
@@ -1025,6 +1052,19 @@ private fun CallPreviewScreen(
                             Text("وضعیت سیگنالینگ", color = Color(0xFFD5E4E9), fontSize = 11.sp)
                         }
                     }
+                }
+                if (isVideo && localVideoTrack != null) {
+                    AndroidView(
+                        factory = { view ->
+                            SurfaceViewRenderer(view).also {
+                                it.init(mediaSession!!.eglContext, null)
+                                it.setEnableHardwareScaler(true)
+                                it.setMirror(true)
+                                localRenderer = it
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 104.dp, height = 148.dp)
+                    )
                 }
                 if (lastReaction.isNotBlank()) Text(lastReaction, fontSize = 54.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
                 if (isVideo && !cameraEnabled) {
