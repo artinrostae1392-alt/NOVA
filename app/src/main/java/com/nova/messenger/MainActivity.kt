@@ -191,6 +191,8 @@ private fun NovaRoot() {
     var dark by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf<String?>(null) }
     var me by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+    var phoneNumber by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var register by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -248,15 +250,17 @@ private fun NovaRoot() {
 
     MaterialTheme(colorScheme = scheme) {
         if (token == null) {
-            AuthScreen(me, { me = it }, password, { password = it }, register, { register = it }, busy, notice, {
-                if (me.isBlank() || password.isBlank()) { notice = "نام کاربری و گذرواژه را وارد کن"; return@AuthScreen }
+            AuthScreen(me, { me = it }, displayName, { displayName = it }, phoneNumber, { phoneNumber = it }, password, { password = it }, register, { register = it }, busy, notice, {
+                if (me.isBlank() || password.isBlank() || (register && displayName.isBlank())) { notice = "نام کاربری، نام نمایشی و گذرواژه را وارد کن"; return@AuthScreen }
                 busy = true
                 scope.launch {
                     try {
                         val route = if (register) "/api/register" else "/api/login"
-                        val result = JSONObject(novaRequest(route, "POST", JSONObject().put("username", me.trim().lowercase()).put("password", password)))
+                        val result = JSONObject(novaRequest(route, "POST", JSONObject().put("username", me.trim().lowercase()).put("password", password).put("displayName", displayName.trim()).put("phoneNumber", phoneNumber.trim())))
                         token = result.getString("token")
                         me = result.optString("username", me.trim().lowercase())
+                        displayName = result.optString("displayName", displayName.ifBlank { me })
+                        phoneNumber = result.optString("phoneNumber", phoneNumber)
                         password = ""
                         notice = ""
                         loadHome()
@@ -338,7 +342,18 @@ private fun NovaRoot() {
                             }
                         }
                     } else {
-                        SettingsScreen(me, dark, { dark = it }, onLogout = { token = null; active = null; chats = emptyList(); groups = emptyList(); channels = emptyList() })
+                        SettingsScreen(me, displayName, phoneNumber, { dark = it }, onSaveProfile = { newName, newPhone ->
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val profile = JSONObject(novaRequest("/api/profile/update", "POST", JSONObject().put("displayName", newName).put("phoneNumber", newPhone), token))
+                                    displayName = profile.optString("displayName", newName)
+                                    phoneNumber = profile.optString("phoneNumber", newPhone)
+                                    notice = "اطلاعات حساب ذخیره شد"
+                                } catch (e: Exception) { notice = e.message ?: "ذخیره اطلاعات ناموفق بود" }
+                                busy = false
+                            }
+                        }, busy = busy, onLogout = { token = null; active = null; chats = emptyList(); groups = emptyList(); channels = emptyList() })
                     }
                 }
             }
@@ -385,7 +400,7 @@ private fun NovaRoot() {
 }
 
 @Composable
-private fun AuthScreen(username: String, onUsername: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, onSubmit: () -> Unit) {
+private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, onSubmit: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Canvas), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(86.dp).background(Teal, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
@@ -399,6 +414,10 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, password:
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Text(if (register) "ساخت حساب جدید" else "خوش برگشتی", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
                     OutlinedTextField(username, onUsername, Modifier.fillMaxWidth(), label = { Text("نام کاربری") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                    if (register) {
+                        OutlinedTextField(displayName, onDisplayName, Modifier.fillMaxWidth(), label = { Text("اسم نمایشی شما") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                        OutlinedTextField(phoneNumber, onPhoneNumber, Modifier.fillMaxWidth(), label = { Text("شماره تلفن (اختیاری)") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                    }
                     OutlinedTextField(password, onPassword, Modifier.fillMaxWidth(), label = { Text("گذرواژه") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
                     if (register) Text("نام کاربری: ۳ تا ۲۰ حرف انگلیسی، عدد یا زیرخط. گذرواژه حداقل ۸ نویسه.", color = Muted, fontSize = 11.sp)
                     if (notice.isNotBlank()) Text(notice, color = Color(0xFFB54747), fontSize = 12.sp)
@@ -651,29 +670,38 @@ private fun EmptyState(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SettingsScreen(username: String, dark: Boolean, onDark: (Boolean) -> Unit, onLogout: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("تنظیمات", fontSize = 25.sp, color = Ink, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(20.dp))
+private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, onDark: (Boolean) -> Unit, onSaveProfile: (String, String) -> Unit, busy: Boolean, onLogout: () -> Unit) {
+    var editedName by remember(displayName) { mutableStateOf(displayName) }
+    var editedPhone by remember(phoneNumber) { mutableStateOf(phoneNumber) }
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("تنظیمات و حساب کاربری", fontSize = 24.sp, color = Ink, fontWeight = FontWeight.Bold)
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).background(Teal, CircleShape), contentAlignment = Alignment.Center) { Text(username.take(1).uppercase(), color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold) }
-                Spacer(Modifier.width(13.dp))
-                Column { Text("@" + username, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text("حساب NOVA", color = Muted, fontSize = 12.sp) }
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(56.dp).background(Teal, CircleShape), contentAlignment = Alignment.Center) { Text(editedName.ifBlank { username }.take(1).uppercase(), color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.width(13.dp))
+                    Column { Text(editedName.ifBlank { "نام نمایشی" }, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text("شناسه حساب: @" + username, color = Muted, fontSize = 12.sp) }
+                }
+                HorizontalDivider()
+                Text("پروفایل", color = Ink, fontWeight = FontWeight.Bold)
+                OutlinedTextField(editedName, { editedName = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("اسم نمایشی") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                OutlinedTextField(editedPhone, { editedPhone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("شماره تلفن (اختیاری)") }, placeholder = { Text("+98912...") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                Text("شماره تلفن فقط در حساب خودت نمایش داده می‌شود و برای دیگر کاربران عمومی نیست.", color = Muted, fontSize = 11.sp)
+                Button(onClick = { onSaveProfile(editedName.trim(), editedPhone.trim()) }, enabled = !busy && editedName.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                    Icon(Icons.Filled.Save, null); Spacer(Modifier.width(7.dp)); Text(if (busy) "در حال ذخیره…" else "ذخیره تغییرات")
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.DarkMode, null, tint = Teal)
                 Spacer(Modifier.width(12.dp))
                 Text("حالت تاریک", Modifier.weight(1f), color = Ink)
-                Switch(dark, onDark)
+                var isDark by remember { mutableStateOf(false) }
+                Switch(isDark, { isDark = it; onDark(it) })
             }
         }
-        Spacer(Modifier.height(20.dp))
         OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
-        Spacer(Modifier.height(18.dp))
-        Text("NOVA Messenger · نسخه 1.0.4", color = Muted, fontSize = 11.sp)
+        Text("NOVA Messenger · نسخه 1.0.5", color = Muted, fontSize = 11.sp)
     }
 }
