@@ -239,6 +239,7 @@ private fun NovaApp() {
     var dark by remember { mutableStateOf(true) }
     var token by remember { mutableStateOf<String?>(null) }
     var liveRefresh by remember { mutableIntStateOf(0) }
+    var unreadNotifications by remember { mutableIntStateOf(0) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var target by remember { mutableStateOf("") }
@@ -346,10 +347,12 @@ private fun NovaApp() {
     LaunchedEffect(token) {
         val activeToken = token
         if (activeToken != null) {
+            try { unreadNotifications = JSONArray(api("/api/notifications",token=activeToken)).length() } catch (_: Exception) { }
             while (true) {
                 try {
                     liveEvents(activeToken).collect {
                         liveRefresh++
+                        try { unreadNotifications = JSONArray(api("/api/notifications",token=activeToken)).length() } catch (_: Exception) { }
                         notice = "Live connection active"
                     }
                 } catch (_: Exception) { }
@@ -594,6 +597,16 @@ private fun NovaApp() {
                         Text("Settings", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                         Text("Account: @$username", color = secondary)
                         Spacer(Modifier.height(12.dp))
+                        Card(colors=CardDefaults.cardColors(containerColor=panel),modifier=Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("Notifications",color=primaryText,fontWeight=FontWeight.Bold)
+                                Text("$unreadNotifications unread notifications saved on the server",color=secondary,fontSize=13.sp)
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(enabled=!busy,onClick={scope.launch{try{unreadNotifications=JSONArray(api("/api/notifications",token=token)).length();notice="Notifications refreshed"}catch(e:Exception){notice=e.message?:"Could not load notifications"}}}) { Text("Refresh") }
+                                    OutlinedButton(enabled=!busy&&unreadNotifications>0,onClick={scope.launch{busy=true;try{val result=JSONObject(api("/api/notifications/read","POST",JSONObject(),token));unreadNotifications=0;notice="Marked ${result.optInt("markedRead")} notifications as read"}catch(e:Exception){notice=e.message?:"Could not mark notifications read"};busy=false}}) { Text("Mark all read") }
+                                }
+                            }
+                        }
                         OutlinedTextField(serverUrl,{serverUrl=it},label={Text("Server URL (public domain or IP)")},singleLine=true,modifier=Modifier.fillMaxWidth())
                         OutlinedButton(onClick={API=serverUrl.trim().trimEnd('/');context.getSharedPreferences("nova_settings",0).edit().putString("server_url",API).apply();notice="Server address saved"}){Text("Save server address")}
                         OutlinedButton(enabled=!busy,onClick={scope.launch{busy=true;try{val packageInfo=context.packageManager.getPackageInfo(context.packageName,0);val currentVersionCode=if(Build.VERSION.SDK_INT>=28)packageInfo.longVersionCode else packageInfo.versionCode.toLong();val info=JSONObject(api("/api/app-update?versionCode=$currentVersionCode"));updateInfo=if(info.optBoolean("available"))"Update available: ${info.optString("versionName")}\n${info.optString("notes")}" else "NOVA is up to date";notice=updateInfo}catch(e:Exception){updateInfo=e.message?:"Update check failed";notice=updateInfo};busy=false}}){Text("Check for updates")}
