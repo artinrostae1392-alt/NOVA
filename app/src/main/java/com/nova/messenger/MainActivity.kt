@@ -415,7 +415,7 @@ private fun NovaApp() {
                 Spacer(Modifier.height(16.dp))
                 if (token == null) {
                     Text(if (registerMode) "ساخت حساب" else "خوش آمدید", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    Text("سرور همین گوشی به‌صورت پیش‌فرض انتخاب شده است؛ نشانی سرورهای دیگر در تنظیمات قابل تغییر است.", color = secondary, fontSize = 13.sp)
+                    Text("برای ورود، ابتدا برنامه NOVA Server را روی همین گوشی روشن کنید.", color = secondary, fontSize = 13.sp)
                     Spacer(Modifier.height(18.dp))
                     OutlinedTextField(username, { username = it }, label = { Text("نام کاربری") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
