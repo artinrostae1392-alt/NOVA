@@ -265,7 +265,7 @@ private fun NovaApp() {
 
     LaunchedEffect(token,selected,target,activeGroupId,activeChannelId,channelDiscussion) {
         while(token!=null) {
-            delay(1400)
+            delay(1000)
             try {
                 when(selected) {
                     0 -> if(target.isNotBlank()) messages=parseMessages(JSONArray(api("/api/messages?with=${target.trim().lowercase()}",token=token))).reversed()
