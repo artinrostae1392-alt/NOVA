@@ -1,6 +1,7 @@
 package com.nova.messenger
 
 import android.os.Bundle
+import android.graphics.BitmapFactory
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
@@ -18,6 +19,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,9 +31,12 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +107,54 @@ private suspend fun uploadMedia(context: android.content.Context, uri: Uri, targ
     if(bytes.isEmpty()||bytes.size>10*1024*1024) throw IllegalArgumentException("File must be smaller than 10 MB")
     val payload=JSONObject().put("targetType",targetType).put("targetId",targetId).put("recipient",recipient).put("name",name).put("mime",mime).put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
     api("/api/media","POST",payload,token)
+}
+
+@Composable
+private fun MediaAttachmentButton(context: android.content.Context, id: Long, token: String, onError: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var preview by remember(id) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var loading by remember(id) { mutableStateOf(false) }
+    TextButton(enabled = !loading, onClick = {
+        scope.launch {
+            loading = true
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val connection = (URL(API + "/api/media/$id").openConnection() as HttpURLConnection)
+                    try {
+                        connection.setRequestProperty("Authorization", "Bearer $token")
+                        connection.connectTimeout = 10000
+                        connection.readTimeout = 30000
+                        if (connection.responseCode !in 200..299) throw IllegalStateException("Could not download attachment")
+                        val mime = connection.contentType?.substringBefore(";") ?: "application/octet-stream"
+                        val file = File(context.cacheDir, "nova-media-$id")
+                        connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                        file to mime
+                    } finally { connection.disconnect() }
+                }
+                if (result.second.startsWith("image/")) {
+                    val image = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(result.first.absolutePath)?.asImageBitmap() }
+                    if (image == null) throw IllegalStateException("Image could not be displayed")
+                    preview = image
+                } else {
+                    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", result.first)
+                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, result.second).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }
+            } catch (e: Exception) { onError(e.message ?: "Media could not be opened") }
+            finally { loading = false }
+        }
+    }) {
+        Text(if (loading) "Loading media…" else "📎 View / open attachment #$id")
+    }
+    if (preview != null) {
+        Dialog(onDismissRequest = { preview = null }) {
+            Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF17212B)) {
+                Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.End) {
+                    Image(bitmap = preview!!, contentDescription = "Image attachment", modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp), contentScale = ContentScale.Fit)
+                    TextButton(onClick = { preview = null }) { Text("Close") }
+                }
+            }
+        }
+    }
 }
 
 private suspend fun downloadAndOpenMedia(context: android.content.Context, id: Long, token: String) = withContext(Dispatchers.IO) {
@@ -353,7 +406,7 @@ private fun NovaApp() {
                                             if (item.owner) { Spacer(Modifier.width(5.dp)); Surface(color = runCatching { Color(android.graphics.Color.parseColor(item.ownerColor)) }.getOrDefault(Color(0xFF5546A8)), shape = RoundedCornerShape(6.dp)) { Text("OWNER", Modifier.padding(horizontal=5.dp, vertical=2.dp), color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Bold) } }
                                         }
                                         if (item.tags.isNotEmpty()) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) { item.tags.forEach { tag -> Surface(color=runCatching { Color(android.graphics.Color.parseColor(item.tagColors[tag] ?: "#4CC9D8")) }.getOrDefault(Cyan).copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)) { Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=runCatching { Color(android.graphics.Color.parseColor(item.tagColors[tag] ?: "#4CC9D8")) }.getOrDefault(Cyan),fontSize=10.sp,fontWeight=FontWeight.SemiBold) } } }
-                                        if(item.mediaId!=null) TextButton(onClick={scope.launch{try{downloadAndOpenMedia(context,item.mediaId,token!!)}catch(e:Exception){notice=e.message?:"Download failed"}}}) { Text("📎 Open attachment #${item.mediaId}") }
+                                        if(item.mediaId!=null) MediaAttachmentButton(context,item.mediaId,token!!){notice=it}
                                         else if(item.sticker!=null) Surface(color=Color(0xFF252D4B),shape=RoundedCornerShape(22.dp),shadowElevation=12.dp){Text(item.sticker,Modifier.padding(14.dp),fontSize=54.sp)}
                                         else Text(item.text, color = primaryText)
                                     }
@@ -421,7 +474,7 @@ private fun NovaApp() {
                                 Text("Group owner: @${activeGroupOwner}",color=secondary,fontSize=12.sp)
                             }
                             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                items(groupMessages){item->Row(Modifier.fillMaxWidth(),horizontalArrangement=if(item.from==username)Arrangement.End else Arrangement.Start){Column(Modifier.widthIn(max=300.dp).background(if(item.from==username) Brush.linearGradient(listOf(Color(0xFF245B83),Color(0xFF287CA5))) else Brush.linearGradient(listOf(panel,panel)),RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(item.from==username)18.dp else 5.dp,bottomEnd=if(item.from==username)5.dp else 18.dp)).padding(13.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${item.from}",color=Violet,fontSize=11.sp,fontWeight=FontWeight.Bold);if(item.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("SERVER OWNER",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(item.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){item.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(item.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(item.mediaId!=null) TextButton(onClick={scope.launch{try{downloadAndOpenMedia(context,item.mediaId,token!!)}catch(e:Exception){notice=e.message?:"Download failed"}}}){Text("📎 Open attachment #${item.mediaId}")}else if(item.sticker!=null) Surface(color=Color(0xFF252D4B),shape=RoundedCornerShape(22.dp),shadowElevation=12.dp){Text(item.sticker,Modifier.padding(14.dp),fontSize=54.sp)}else Text(item.text,color=primaryText)}}}
+                                items(groupMessages){item->Row(Modifier.fillMaxWidth(),horizontalArrangement=if(item.from==username)Arrangement.End else Arrangement.Start){Column(Modifier.widthIn(max=300.dp).background(if(item.from==username) Brush.linearGradient(listOf(Color(0xFF245B83),Color(0xFF287CA5))) else Brush.linearGradient(listOf(panel,panel)),RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(item.from==username)18.dp else 5.dp,bottomEnd=if(item.from==username)5.dp else 18.dp)).padding(13.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${item.from}",color=Violet,fontSize=11.sp,fontWeight=FontWeight.Bold);if(item.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("SERVER OWNER",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(item.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){item.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(item.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(item.mediaId!=null) MediaAttachmentButton(context,item.mediaId,token!!){notice=it}else if(item.sticker!=null) Surface(color=Color(0xFF252D4B),shape=RoundedCornerShape(22.dp),shadowElevation=12.dp){Text(item.sticker,Modifier.padding(14.dp),fontSize=54.sp)}else Text(item.text,color=primaryText)}}}
                             }
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("🔥","💎","🚀","🎉","❤️").forEach{sticker->TextButton(enabled=!busy,onClick={scope.launch{try{api("/api/groups/${activeGroupId}/messages","POST",JSONObject().put("text","[[sticker:$sticker]]"),token);groupMessages=parseMessages(JSONArray(api("/api/groups/${activeGroupId}/messages",token=token))).reversed()}catch(e:Exception){notice=e.message?:"Sticker failed"}}}){Text(sticker,fontSize=20.sp)}}}
                             Row(verticalAlignment=Alignment.CenterVertically){
@@ -455,7 +508,7 @@ private fun NovaApp() {
                                 LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                                     items(discussionMessages){post->Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(14.dp)).padding(12.dp)){
                                         Text("@${post.from}",color=Violet,fontWeight=FontWeight.Bold,fontSize=11.sp)
-                                        if(post.mediaId!=null) TextButton(onClick={scope.launch{try{downloadAndOpenMedia(context,post.mediaId,token!!)}catch(e:Exception){notice=e.message?:"Download failed"}}}){Text("📎 Open attachment #${post.mediaId}")}
+                                        if(post.mediaId!=null) MediaAttachmentButton(context,post.mediaId,token!!){notice=it}
                                         else Text(post.text,color=primaryText)
                                     }}
                                 }
