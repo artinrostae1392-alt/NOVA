@@ -1,8 +1,15 @@
 package com.nova.messenger
 
 import android.os.Bundle
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -28,6 +36,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.File
 
 private const val NOVA_API = "http://127.0.0.1:8787"
 private val Teal = Color(0xFF168C83)
@@ -67,6 +76,59 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0)
 private data class NovaMessage(val sender: String, val text: String, val time: Long)
+
+private suspend fun uploadNovaMedia(context: Context, uri: Uri, chat: NovaChat, token: String): String {
+    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+    if (!(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))) {
+        throw IllegalStateException("فقط عکس، ویدئو و فایل صوتی پشتیبانی می‌شود.")
+    }
+    val bytes = withContext(Dispatchers.IO) {
+        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalStateException("خواندن فایل ممکن نشد")
+    }
+    if (bytes.isEmpty() || bytes.size > 10 * 1024 * 1024) throw IllegalStateException("حجم فایل باید کمتر از ۱۰ مگابایت باشد.")
+    val name = uri.lastPathSegment?.substringAfterLast('/')?.take(80)?.ifBlank { "attachment" } ?: "attachment"
+    val body = JSONObject()
+        .put("targetType", chat.type)
+        .put("targetId", if (chat.type == "direct") "" else chat.id)
+        .put("recipient", if (chat.type == "direct") chat.id else "")
+        .put("name", name)
+        .put("mime", mime)
+        .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+    return novaRequest("/api/media", "POST", body, token)
+}
+
+private suspend fun openNovaMedia(context: Context, mediaId: String, token: String) {
+    val fileAndMime = withContext(Dispatchers.IO) {
+        val connection = URL(NOVA_API + "/api/media/" + mediaId).openConnection() as HttpURLConnection
+        try {
+            connection.setRequestProperty("Authorization", "Bearer " + token)
+            connection.connectTimeout = 8000
+            connection.readTimeout = 30000
+            if (connection.responseCode !in 200..299) throw IllegalStateException("دریافت فایل ناموفق بود")
+            val mime = connection.contentType?.substringBefore(';') ?: "application/octet-stream"
+            val ext = when {
+                mime == "image/jpeg" -> "jpg"
+                mime == "image/png" -> "png"
+                mime == "image/webp" -> "webp"
+                mime == "video/mp4" -> "mp4"
+                mime == "audio/mp4" -> "m4a"
+                mime == "audio/mpeg" -> "mp3"
+                mime == "audio/ogg" -> "ogg"
+                else -> "bin"
+            }
+            val file = File(context.cacheDir, "nova_media_" + mediaId + "." + ext)
+            connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+            Pair(file, mime)
+        } finally { connection.disconnect() }
+    }
+    withContext(Dispatchers.Main) {
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", fileAndMime.first)
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, fileAndMime.second)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(intent)
+    }
+}
 
 @Composable
 private fun NovaRoot() {
@@ -147,7 +209,7 @@ private fun NovaRoot() {
                 }
             })
         } else if (active != null) {
-            ConversationScreen(active!!, me, messages, draft, { draft = it }, notice, busy,
+            ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy,
                 onBack = { active = null; loadHome() },
                 onSend = {
                     val chat = active!!
@@ -318,7 +380,25 @@ private fun avatarColor(seed: String): Color {
 }
 
 @Composable
-private fun ConversationScreen(chat: NovaChat, me: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onSend: () -> Unit, onRefresh: () -> Unit) {
+private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onSend: () -> Unit, onRefresh: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mediaNotice by remember { mutableStateOf("") }
+    var sendingMedia by remember { mutableStateOf(false) }
+    var showEmoji by remember { mutableStateOf(false) }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            sendingMedia = true
+            scope.launch {
+                try {
+                    uploadNovaMedia(context, uri, chat, token)
+                    mediaNotice = "فایل ارسال شد"
+                    onRefresh()
+                } catch (e: Exception) { mediaNotice = e.message ?: "ارسال فایل ناموفق بود" }
+                sendingMedia = false
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color(0xFFE9F0F1))) {
         Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
@@ -334,26 +414,52 @@ private fun ConversationScreen(chat: NovaChat, me: String, messages: List<NovaMe
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { msg ->
                 val mine = msg.sender == me
+                val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
                     Surface(color = if (mine) Color(0xFFD8F4E9) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                             if (!mine) Text(msg.sender, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                            Text(msg.text, color = Ink, fontSize = 14.sp)
+                            if (mediaId != null) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        try { openNovaMedia(context, mediaId, token) }
+                                        catch (e: Exception) { mediaNotice = e.message ?: "بازکردن فایل ناموفق بود" }
+                                    }
+                                }) {
+                                    Icon(Icons.Filled.AttachFile, null, tint = Teal)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("پیوست رسانه · برای بازکردن بزن", color = Teal, fontSize = 12.sp)
+                                }
+                            } else Text(msg.text, color = Ink, fontSize = 14.sp)
                             Text(if (msg.time > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else "", color = Muted, fontSize = 9.sp, modifier = Modifier.align(Alignment.End))
                         }
                     }
                 }
             }
         }
-        if (notice.isNotBlank()) Text(notice, color = Color(0xFFB54747), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        Row(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).imePadding().padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text("پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
-            Spacer(Modifier.width(7.dp))
-            FloatingActionButton(onClick = onSend, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
+        val visibleNotice = mediaNotice.ifBlank { notice }
+        if (visibleNotice.isNotBlank()) Text(visibleNotice, color = if (visibleNotice.contains("شد")) Teal else Color(0xFFB54747), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (showEmoji) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("😀","😂","😍","🥳","👍","❤️","🔥","👏","🎉","😎").forEach { emoji ->
+                    TextButton(onClick = { onDraft(draft + emoji) }, contentPadding = PaddingValues(2.dp)) { Text(emoji, fontSize = 22.sp) }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).imePadding().padding(horizontal = 9.dp, vertical = 7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
+                IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
+                IconButton(onClick = { mediaPicker.launch("audio/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Mic, "ارسال فایل صوتی", tint = Teal) }
+                IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
+                OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text("پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
+                Spacer(Modifier.width(7.dp))
+                FloatingActionButton(onClick = onSend, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
+            }
+            if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
         }
     }
 }
-
 @Composable
 private fun EmptyState(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(top = 72.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
