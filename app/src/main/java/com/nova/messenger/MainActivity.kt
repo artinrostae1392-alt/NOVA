@@ -1092,7 +1092,7 @@ private fun CallPreviewScreen(
                         Spacer(Modifier.height(14.dp))
                         Surface(color = Color(0xFF203D4A), shape = RoundedCornerShape(24.dp)) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).background(if (connectionState.contains("متصل")) Color(0xFF58D6A5) else Color(0xFFE7B45E, CircleShape))
+                                Box(Modifier.size(7.dp).background(if (connectionState.contains("متصل")) Color(0xFF58D6A5) else Color(0xFFE7B45E), CircleShape)
                                 Spacer(Modifier.width(8.dp))
                                 Text("وضعیت سیگنالینگ", color = Color(0xFFD5E4E9), fontSize = 11.sp)
                             }
