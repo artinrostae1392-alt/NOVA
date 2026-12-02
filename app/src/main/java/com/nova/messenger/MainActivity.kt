@@ -821,6 +821,7 @@ private fun CallPreviewScreen(
     onBack: () -> Unit,
     onNotice: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val isVideo = mode == "video"
     val reactions = listOf("❤️", "😂", "🔥", "👍", "👏", "😍", "🎉", "🥳", "🥰", "✨")
     var micEnabled by remember { mutableStateOf(true) }
