@@ -944,7 +944,7 @@ private fun CallPreviewScreen(
                 org.webrtc.PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
             )
             val turnUrls = callPrefs.getString("turn_urls", "").orEmpty()
-                .split(",", "\\n", ";").map { it.trim() }.filter { it.startsWith("turn:") || it.startsWith("turns:") }
+                .split(',', ';', '\n').map { it.trim() }.filter { it.startsWith("turn:") || it.startsWith("turns:") }
             val turnUser = callPrefs.getString("turn_username", "").orEmpty().trim()
             val turnPassword = callPrefs.getString("turn_password", "").orEmpty()
             if (turnUrls.isNotEmpty() && turnUser.isNotBlank() && turnPassword.isNotBlank()) {
