@@ -190,6 +190,7 @@ private fun NovaApp() {
     var discussionMessages by remember { mutableStateOf(listOf<ChatMessage>()) }
     var discussionText by remember { mutableStateOf("") }
     var voiceRecording by remember { mutableStateOf(false) }
+    var voiceTarget by remember { mutableStateOf("") }
     var voiceRecorder by remember { mutableStateOf<VoiceRecorder?>(null) }
     var registerMode by remember { mutableStateOf(true) }
     var selected by remember { mutableIntStateOf(0) }
@@ -224,6 +225,39 @@ private fun NovaApp() {
             busy=false
         }
     }
+    val voiceControl: (String) -> Unit = { destination ->
+        if(!voiceRecording) {
+            voiceTarget=destination
+            if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {
+                try { voiceRecorder=VoiceRecorder(context).also { it.start() }; voiceRecording=true; notice="Recording voice message…" }
+                catch(e:Exception) { notice=e.message ?: "Could not start recording" }
+            } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            val file=try { voiceRecorder?.stop() } catch(e:Exception) { notice=e.message ?: "Recording failed"; null }
+            voiceRecorder=null
+            voiceRecording=false
+            if(file!=null) scope.launch {
+                busy=true
+                try {
+                    val parts=voiceTarget.split(":")
+                    val kind=parts.firstOrNull() ?: "direct"
+                    val id=parts.getOrNull(1) ?: ""
+                    val recipient=if(kind=="direct") id else ""
+                    val uri=FileProvider.getUriForFile(context,context.packageName+".files",file)
+                    uploadMedia(context,uri,kind,id,recipient,token!!)
+                    when(kind) {
+                        "direct" -> messages=parseMessages(JSONArray(api("/api/messages?with=$recipient",token=token))).reversed()
+                        "group" -> groupMessages=parseMessages(JSONArray(api("/api/groups/$id/messages",token=token))).reversed()
+                        "channel" -> channelPosts=parseMessages(JSONArray(api("/api/channels/$id/posts",token=token))).reversed()
+                        "discussion" -> discussionMessages=parseMessages(JSONArray(api("/api/channels/$id/discussion/messages",token=token))).reversed()
+                    }
+                    notice="Voice message sent"
+                } catch(e:Exception) { notice=e.message ?: "Voice message failed" }
+                busy=false
+            }
+        }
+    }
+
     val bg = if (dark) Color(0xFF0D1020) else Color(0xFFF5F6FC)
     val panel = if (dark) Color(0xFF171B30) else Color.White
     val primaryText = if (dark) Color.White else Color(0xFF171A2B)
