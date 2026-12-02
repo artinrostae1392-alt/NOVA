@@ -48,7 +48,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
 
-private const val NOVA_API = "http://127.0.0.1:8787"
+@Volatile private var NOVA_API = "http://127.0.0.1:8787"
 private val Teal = Color(0xFF168C83)
 private val Ink = Color(0xFF172B35)
 private val Muted = Color(0xFF7C8B93)
@@ -188,6 +188,11 @@ private suspend fun openNovaMedia(context: Context, mediaId: String, token: Stri
 
 @Composable
 private fun NovaRoot() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("nova_session", Context.MODE_PRIVATE) }
+    var serverUrl by remember { mutableStateOf("http://127.0.0.1:8787") }
+    var serverOnline by remember { mutableStateOf(false) }
+    var syncing by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf<String?>(null) }
     var me by remember { mutableStateOf("") }
@@ -215,21 +220,34 @@ private fun NovaRoot() {
     fun loadHome() {
         val auth = token ?: return
         scope.launch {
+            syncing = true
             try {
+                novaRequest("/health")
+                serverOnline = true
                 val direct = JSONArray(novaRequest("/api/chats", token = auth))
                 chats = (0 until direct.length()).map { i ->
                     val o = direct.getJSONObject(i)
                     NovaChat(o.optString("username"), o.optString("displayName").ifBlank { o.optString("username") }, o.optString("lastMessage"))
                 }
-            } catch (_: Exception) { chats = emptyList() }
-            try {
-                val a = JSONArray(novaRequest("/api/groups", token = auth))
-                groups = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members")) }
-            } catch (_: Exception) { groups = emptyList() }
-            try {
-                val a = JSONArray(novaRequest("/api/channels", token = auth))
-                channels = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members")) }
-            } catch (_: Exception) { channels = emptyList() }
+                prefs.edit().putString("cache_chats", direct.toString()).apply()
+                val ga = JSONArray(novaRequest("/api/groups", token = auth))
+                groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members")) }
+                prefs.edit().putString("cache_groups", ga.toString()).apply()
+                val ca = JSONArray(novaRequest("/api/channels", token = auth))
+                channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members")) }
+                prefs.edit().putString("cache_channels", ca.toString()).apply()
+                notice = ""
+            } catch (_: Exception) {
+                serverOnline = false
+                try {
+                    val d = JSONArray(prefs.getString("cache_chats", "[]"))
+                    chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage")) }
+                    val g = JSONArray(prefs.getString("cache_groups", "[]"))
+                    groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members")) }
+                    val ch = JSONArray(prefs.getString("cache_channels", "[]"))
+                    channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members")) }
+                } catch (_: Exception) { }
+            } finally { syncing = false }
         }
     }
 
@@ -244,9 +262,30 @@ private fun NovaRoot() {
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
                 messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName")) }.reversed()
-            } catch (e: Exception) { notice = e.message ?: "بارگذاری پیام‌ها ناموفق بود"; messages = emptyList() }
+                val cacheKey = "cache_messages_" + chat.type + "_" + chat.id
+                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName) }).toString()).apply()
+                serverOnline = true
+            } catch (e: Exception) {
+                serverOnline = false
+                val cached = prefs.getString("cache_messages_" + chat.type + "_" + chat.id, "[]") ?: "[]"
+                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName")) } }
+                catch (_: Exception) { messages = emptyList() }
+                notice = "سرورهای برنامه خاموش است؛ پیام‌های ذخیره‌شده نمایش داده می‌شوند."
+            }
         }
     }
+
+    LaunchedEffect(Unit) {
+        serverUrl = prefs.getString("server_url", "http://127.0.0.1:8787") ?: "http://127.0.0.1:8787"
+        NOVA_API = serverUrl.trim().trimEnd('/')
+        token = prefs.getString("auth_token", null)
+        me = prefs.getString("username", "") ?: ""
+        displayName = prefs.getString("display_name", "") ?: ""
+        phoneNumber = prefs.getString("phone_number", "") ?: ""
+        dark = prefs.getBoolean("dark_mode", false)
+        if (token != null) register = false
+    }
+    LaunchedEffect(token) { if (token != null) loadHome() }
 
     MaterialTheme(colorScheme = scheme) {
         if (token == null) {
@@ -258,9 +297,11 @@ private fun NovaRoot() {
                         val route = if (register) "/api/register" else "/api/login"
                         val result = JSONObject(novaRequest(route, "POST", JSONObject().put("username", me.trim().lowercase()).put("password", password).put("displayName", displayName.trim()).put("phoneNumber", phoneNumber.trim())))
                         token = result.getString("token")
+                        prefs.edit().putString("auth_token", token).putString("username", result.optString("username", me.trim().lowercase())).apply()
                         me = result.optString("username", me.trim().lowercase())
                         displayName = result.optString("displayName", displayName.ifBlank { me })
                         phoneNumber = result.optString("phoneNumber", phoneNumber)
+                        prefs.edit().putString("display_name", displayName).putString("phone_number", phoneNumber).apply()
                         password = ""
                         notice = ""
                         loadHome()
@@ -342,18 +383,28 @@ private fun NovaRoot() {
                             }
                         }
                     } else {
-                        SettingsScreen(me, displayName, phoneNumber, dark, { dark = it }, onSaveProfile = { newName, newPhone ->
+                        SettingsScreen(me, displayName, phoneNumber, dark, { dark = it; prefs.edit().putBoolean("dark_mode", it).apply() }, onSaveProfile = { newName, newPhone ->
                             busy = true
                             scope.launch {
                                 try {
                                     val profile = JSONObject(novaRequest("/api/profile/update", "POST", JSONObject().put("displayName", newName).put("phoneNumber", newPhone), token))
                                     displayName = profile.optString("displayName", newName)
                                     phoneNumber = profile.optString("phoneNumber", newPhone)
+                                    prefs.edit().putString("display_name", displayName).putString("phone_number", phoneNumber).apply()
                                     notice = "اطلاعات حساب ذخیره شد"
                                 } catch (e: Exception) { notice = e.message ?: "ذخیره اطلاعات ناموفق بود" }
                                 busy = false
                             }
-                        }, busy = busy, onLogout = { token = null; active = null; chats = emptyList(); groups = emptyList(); channels = emptyList() })
+                        }, busy = busy, serverUrl = serverUrl, onSaveServerUrl = { raw ->
+                            val normalized = raw.trim().trimEnd('/')
+                            if (!(normalized.startsWith("http://") || normalized.startsWith("https://"))) notice = "نشانی سرور باید با http:// یا https:// شروع شود"
+                            else { serverUrl = normalized; NOVA_API = normalized; prefs.edit().putString("server_url", normalized).apply(); serverOnline = false; loadHome() }
+                        }, onLogout = {
+                            val oldToken = token
+                            if (oldToken != null) scope.launch { try { novaRequest("/api/logout", "POST", JSONObject(), oldToken) } catch (_: Exception) {} }
+                            prefs.edit().remove("auth_token").apply()
+                            token = null; active = null; chats = emptyList(); groups = emptyList(); channels = emptyList()
+                        })
                     }
                 }
             }
@@ -670,9 +721,10 @@ private fun EmptyState(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, dark: Boolean, onDark: (Boolean) -> Unit, onSaveProfile: (String, String) -> Unit, busy: Boolean, onLogout: () -> Unit) {
+private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, dark: Boolean, onDark: (Boolean) -> Unit, onSaveProfile: (String, String) -> Unit, busy: Boolean, serverUrl: String, onSaveServerUrl: (String) -> Unit, onLogout: () -> Unit) {
     var editedName by remember(displayName) { mutableStateOf(displayName) }
     var editedPhone by remember(phoneNumber) { mutableStateOf(phoneNumber) }
+    var editedServerUrl by remember(serverUrl) { mutableStateOf(serverUrl) }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("تنظیمات و حساب کاربری", fontSize = 24.sp, color = Ink, fontWeight = FontWeight.Bold)
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
@@ -693,6 +745,14 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
             }
         }
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("اتصال به سرور", color = Ink, fontWeight = FontWeight.Bold)
+                OutlinedTextField(editedServerUrl, { editedServerUrl = it }, Modifier.fillMaxWidth(), label = { Text("نشانی سرور NOVA") }, placeholder = { Text("http://192.168.1.10:8787") }, singleLine = true)
+                Text("برای سروری که روی گوشی دیگری اجرا می‌شود، IP همان گوشی و درگاه 8787 را وارد کن.", color = Muted, fontSize = 11.sp)
+                OutlinedButton(onClick = { onSaveServerUrl(editedServerUrl) }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره نشانی سرور") }
+            }
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.DarkMode, null, tint = Teal)
                 Spacer(Modifier.width(12.dp))
@@ -701,6 +761,6 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
             }
         }
         OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
-        Text("NOVA Messenger · نسخه 1.0.5", color = Muted, fontSize = 11.sp)
+        Text("NOVA Messenger · نسخه 1.0.7", color = Muted, fontSize = 11.sp)
     }
 }
