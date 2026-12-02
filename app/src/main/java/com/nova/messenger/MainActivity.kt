@@ -284,8 +284,8 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, password:
                     OutlinedTextField(password, onPassword, Modifier.fillMaxWidth(), label = { Text("گذرواژه") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
                     if (register) Text("نام کاربری: ۳ تا ۲۰ حرف انگلیسی، عدد یا زیرخط. گذرواژه حداقل ۸ نویسه.", color = Muted, fontSize = 11.sp)
                     if (notice.isNotBlank()) Text(notice, color = Color(0xFFB54747), fontSize = 12.sp)
-                    Button(onClick = onSubmit, enabled = !busy, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp)) { Text(if (busy) "لطفاً صبر کن…" else if (register) "ساخت حساب" else "ورود به NOVA") }
-                    TextButton(onClick = { onRegister(!register) }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (register) "حساب داری؟ وارد شو" else "حساب نداری؟ ثبت‌نام کن") }
+                    Button(onClick = onSubmit, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp)) { Text(if (busy) "لطفاً صبر کن…" else if (register) "ساخت حساب" else "ورود به NOVA") }
+                    TextButton(onClick = { onRegister(!register) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (register) "حساب داری؟ وارد شو" else "حساب نداری؟ ثبت‌نام کن") }
                 }
             }
             Spacer(Modifier.height(18.dp))
