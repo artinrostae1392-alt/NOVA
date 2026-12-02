@@ -156,13 +156,60 @@ private fun NovaApp() {
     var channelText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("Start NOVA Server on this phone first.") }
+    var serverUrl by remember { mutableStateOf("http://127.0.0.1:8787") }
+    var updateInfo by remember { mutableStateOf("Check whether a newer NOVA version is available.") }
+    var pendingMediaTarget by remember { mutableStateOf("") }
+    var channelDiscussion by remember { mutableStateOf(false) }
+    var discussionMessages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var discussionText by remember { mutableStateOf("") }
     var registerMode by remember { mutableStateOf(true) }
     var selected by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        serverUrl=context.getSharedPreferences("nova_settings",0).getString("server_url","http://127.0.0.1:8787") ?: "http://127.0.0.1:8787"
+        API=serverUrl.trimEnd('/')
+    }
+    val mediaPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if(uri!=null && token!=null) scope.launch {
+            busy=true
+            try {
+                val parts=pendingMediaTarget.split(":")
+                val kind=parts.firstOrNull() ?: "direct"
+                val id=parts.getOrNull(1) ?: ""
+                val recipient=if(kind=="direct") id else ""
+                uploadMedia(context,uri,kind,id,recipient,token!!)
+                when(kind) {
+                    "direct" -> messages=parseMessages(JSONArray(api("/api/messages?with=$recipient",token=token))).reversed()
+                    "group" -> groupMessages=parseMessages(JSONArray(api("/api/groups/$id/messages",token=token))).reversed()
+                    "channel" -> channelPosts=parseMessages(JSONArray(api("/api/channels/$id/posts",token=token))).reversed()
+                    "discussion" -> discussionMessages=parseMessages(JSONArray(api("/api/channels/$id/discussion/messages",token=token))).reversed()
+                }
+                notice="Attachment sent"
+            } catch(e:Exception) { notice=e.message ?: "Attachment failed" }
+            busy=false
+        }
+    }
     val bg = if (dark) Color(0xFF0D1020) else Color(0xFFF5F6FC)
     val panel = if (dark) Color(0xFF171B30) else Color.White
     val primaryText = if (dark) Color.White else Color(0xFF171A2B)
     val secondary = if (dark) Color(0xFF9BA3BC) else Color(0xFF727991)
+
+    LaunchedEffect(token,selected,target,activeGroupId,activeChannelId,channelDiscussion) {
+        while(token!=null) {
+            delay(1400)
+            try {
+                when(selected) {
+                    0 -> if(target.isNotBlank()) messages=parseMessages(JSONArray(api("/api/messages?with=${target.trim().lowercase()}",token=token))).reversed()
+                    2 -> if(activeGroupId!=null) groupMessages=parseMessages(JSONArray(api("/api/groups/${activeGroupId}/messages",token=token))).reversed()
+                    3 -> if(activeChannelId!=null && activeChannelJoined) {
+                        if(channelDiscussion) discussionMessages=parseMessages(JSONArray(api("/api/channels/${activeChannelId}/discussion/messages",token=token))).reversed()
+                        else channelPosts=parseMessages(JSONArray(api("/api/channels/${activeChannelId}/posts",token=token))).reversed()
+                    }
+                }
+            } catch(_:Exception) { }
+        }
+    }
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Violet, background = bg, surface = panel) else lightColorScheme(primary = Violet, background = bg, surface = panel)) {
         Scaffold(containerColor = bg, bottomBar = {
