@@ -297,9 +297,9 @@ private fun NovaRoot() {
     LaunchedEffect(token) { if (token != null) loadHome() }
 
     fun installLatestUpdate() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             try {
-                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + packageName)))
+                context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
                 notice = "اجازه نصب برنامه از این منبع را فعال کن و دوباره روی نصب آپدیت بزن."
             } catch (e: Exception) { notice = e.message ?: "بازکردن تنظیمات نصب ممکن نشد" }
             return
@@ -325,7 +325,7 @@ private fun NovaRoot() {
                 val uri = FileProvider.getUriForFile(context, context.packageName + ".files", apkFile)
                 val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(intent)
+                context.startActivity(intent)
                 showUpdateDialog = false
             } catch (e: Exception) {
                 notice = e.message ?: "نصب به‌روزرسانی انجام نشد"
