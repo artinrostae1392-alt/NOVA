@@ -9,6 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,7 +86,8 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0)
 private data class NovaMessage(val sender: String, val text: String, val time: Long)
 
-private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String): String {
+private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
+    if (asSticker && !mime.startsWith("image/")) throw IllegalStateException("استیکر باید تصویر باشد.")
     if (!(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))) {
         throw IllegalStateException("فقط عکس، ویدئو و فایل صوتی پشتیبانی می‌شود.")
     }
@@ -93,18 +98,45 @@ private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String
         .put("recipient", if (chat.type == "direct") chat.id else "")
         .put("name", name.take(80))
         .put("mime", mime)
+        .put("asSticker", asSticker)
         .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
     return novaRequest("/api/media", "POST", body, token)
 }
 
-private suspend fun uploadNovaMedia(context: Context, uri: Uri, chat: NovaChat, token: String): String {
+private suspend fun uploadNovaMedia(context: Context, uri: Uri, chat: NovaChat, token: String, asSticker: Boolean = false): String {
     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
     val bytes = withContext(Dispatchers.IO) {
         context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalStateException("خواندن فایل ممکن نشد")
     }
     val name = uri.lastPathSegment?.substringAfterLast('/')?.take(80)?.ifBlank { "attachment" } ?: "attachment"
-    return uploadNovaBytes(bytes, name, mime, chat, token)
+    return uploadNovaBytes(bytes, name, mime, chat, token, asSticker)
+}
+
+@Composable
+private fun NovaSticker(mediaId: String, token: String) {
+    var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var failed by remember(mediaId) { mutableStateOf(false) }
+    LaunchedEffect(mediaId) {
+        try {
+            bitmap = withContext(Dispatchers.IO) {
+                val connection = URL(NOVA_API + "/api/media/" + mediaId).openConnection() as HttpURLConnection
+                try {
+                    connection.setRequestProperty("Authorization", "Bearer " + token)
+                    connection.connectTimeout = 8000
+                    connection.readTimeout = 20000
+                    if (connection.responseCode !in 200..299) throw IllegalStateException("Sticker unavailable")
+                    connection.inputStream.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+                } finally { connection.disconnect() }
+            }
+            if (bitmap == null) failed = true
+        } catch (_: Exception) { failed = true }
+    }
+    if (bitmap != null) {
+        Image(bitmap = bitmap!!, contentDescription = "استیکر", modifier = Modifier.widthIn(max = 220.dp).heightIn(max = 220.dp), contentScale = ContentScale.Fit)
+    } else {
+        Text(if (failed) "استیکر در دسترس نیست" else "در حال بارگذاری استیکر…", color = Muted, fontSize = 12.sp)
+    }
 }
 
 private suspend fun openNovaMedia(context: Context, mediaId: String, token: String) {
@@ -462,6 +494,19 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
         }
     }
+    val stickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            sendingMedia = true
+            scope.launch {
+                try {
+                    uploadNovaMedia(context, uri, chat, token, asSticker = true)
+                    mediaNotice = "استیکر ارسال شد"
+                    onRefresh()
+                } catch (e: Exception) { mediaNotice = e.message ?: "ارسال استیکر ناموفق بود" }
+                sendingMedia = false
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color(0xFFE9F0F1))) {
         Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
@@ -477,12 +522,15 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { msg ->
                 val mine = msg.sender == me
+                val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
                     Surface(color = if (mine) Color(0xFFD8F4E9) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                             if (!mine) Text(msg.sender, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                            if (mediaId != null) {
+                            if (stickerId != null) {
+                                NovaSticker(stickerId, token)
+                            } else if (mediaId != null) {
                                 TextButton(onClick = {
                                     scope.launch {
                                         try { openNovaMedia(context, mediaId, token) }
@@ -519,6 +567,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceRecording()
                     else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 }, enabled = !sendingMedia) { Icon(if (recording) Icons.Filled.StopCircle else Icons.Filled.Mic, if (recording) "پایان ضبط" else "ضبط ویس", tint = if (recording) Color(0xFFD04D58) else Teal) }
+                IconButton(onClick = { stickerPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.StickyNote2, "ارسال استیکر تصویری", tint = Teal) }
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
                 OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text("پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
                 Spacer(Modifier.width(7.dp))
