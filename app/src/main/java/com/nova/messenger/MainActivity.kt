@@ -200,10 +200,15 @@ private suspend fun installLatestUpdate(context: android.content.Context) = with
 
 private fun liveEvents(token: String) = callbackFlow<Unit> {
     val socketUrl = API.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/events"
-    val client = OkHttpClient()
+    val client = OkHttpClient.Builder()
+        .pingInterval(25, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
     val request = Request.Builder().url(socketUrl).header("Authorization", "Bearer $token").build()
     val socket = client.newWebSocket(request, object : WebSocketListener() {
         override fun onMessage(webSocket: WebSocket, text: String) { trySend(Unit) }
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            close(IllegalStateException("Live connection closed: $code"))
+        }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { close(t) }
     })
     awaitClose {
