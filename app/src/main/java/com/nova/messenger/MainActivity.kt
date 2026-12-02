@@ -342,7 +342,7 @@ private fun NovaRoot() {
                             }
                         }
                     } else {
-                        SettingsScreen(me, displayName, phoneNumber, { dark = it }, onSaveProfile = { newName, newPhone ->
+                        SettingsScreen(me, displayName, phoneNumber, dark, { dark = it }, onSaveProfile = { newName, newPhone ->
                             busy = true
                             scope.launch {
                                 try {
@@ -670,7 +670,7 @@ private fun EmptyState(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, onDark: (Boolean) -> Unit, onSaveProfile: (String, String) -> Unit, busy: Boolean, onLogout: () -> Unit) {
+private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, dark: Boolean, onDark: (Boolean) -> Unit, onSaveProfile: (String, String) -> Unit, busy: Boolean, onLogout: () -> Unit) {
     var editedName by remember(displayName) { mutableStateOf(displayName) }
     var editedPhone by remember(phoneNumber) { mutableStateOf(phoneNumber) }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -697,8 +697,7 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
                 Icon(Icons.Filled.DarkMode, null, tint = Teal)
                 Spacer(Modifier.width(12.dp))
                 Text("حالت تاریک", Modifier.weight(1f), color = Ink)
-                var isDark by remember { mutableStateOf(false) }
-                Switch(isDark, { isDark = it; onDark(it) })
+                Switch(dark, onDark)
             }
         }
         OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
