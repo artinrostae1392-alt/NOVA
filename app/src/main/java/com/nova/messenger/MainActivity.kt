@@ -1,6 +1,20 @@
 package com.nova.messenger
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.os.Build
+import android.util.Base64
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -32,7 +46,7 @@ import java.net.URL
 
 private val Violet = Color(0xFF7567F8)
 private val Cyan = Color(0xFF4CC9D8)
-private const val API = "http://127.0.0.1:8787"
+private var API = "http://127.0.0.1:8787"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { NovaApp() } }
@@ -40,14 +54,61 @@ class MainActivity : ComponentActivity() {
 
 private data class NovaGroup(val id:Long,val name:String,val owner:String,val members:Int)
 private data class NovaChannel(val id:Long,val name:String,val description:String,val owner:String,val members:Int,val joined:Boolean)
-private data class ChatMessage(val from: String, val text: String, val owner: Boolean = false, val tags: List<String> = emptyList(), val tagColors: Map<String,String> = emptyMap(), val ownerColor: String = "#5546A8")
+private data class ChatMessage(val from: String, val text: String, val owner: Boolean = false, val tags: List<String> = emptyList(), val tagColors: Map<String,String> = emptyMap(), val ownerColor: String = "#5546A8", val mediaId: Long? = null, val sticker: String? = null)
 
 private fun parseMessages(array: JSONArray): List<ChatMessage> = (0 until array.length()).map { i ->
     val o=array.getJSONObject(i)
     val tagArray=o.optJSONArray("tags") ?: JSONArray()
     val colorObject=o.optJSONObject("tagColors") ?: JSONObject()
     val colors=buildMap { for (j in 0 until colorObject.length()) { val key=colorObject.names()?.optString(j) ?: continue; put(key,colorObject.optString(key,"#4CC9D8")) } }
-    ChatMessage(o.getString("from"),o.getString("text"),o.optBoolean("owner"),(0 until tagArray.length()).map { j -> tagArray.getString(j) },colors,o.optString("ownerColor","#5546A8"))
+    val body=o.getString("text")
+    val media=Regex("""\[\[media:(\d+)\]\]""").find(body)?.groupValues?.get(1)?.toLongOrNull()
+    val sticker=Regex("""\[\[sticker:(.+?)\]\]""").find(body)?.groupValues?.get(1)
+    ChatMessage(o.getString("from"),body,o.optBoolean("owner"),(0 until tagArray.length()).map { j -> tagArray.getString(j) },colors,o.optString("ownerColor","#5546A8"),media,sticker)
+}
+
+private suspend fun uploadMedia(context: android.content.Context, uri: Uri, targetType: String, targetId: String, recipient: String, token: String): String = withContext(Dispatchers.IO) {
+    val mime=context.contentResolver.getType(uri) ?: "application/octet-stream"
+    if(!(mime.startsWith("image/")||mime.startsWith("video/")||mime.startsWith("audio/"))) throw IllegalArgumentException("Only image, video and audio files are supported")
+    val name=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cur -> if(cur.moveToFirst())cur.getString(0) else "attachment" } ?: "attachment"
+    val bytes=context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("Could not read selected file")
+    if(bytes.isEmpty()||bytes.size>10*1024*1024) throw IllegalArgumentException("File must be smaller than 10 MB")
+    val payload=JSONObject().put("targetType",targetType).put("targetId",targetId).put("recipient",recipient).put("name",name).put("mime",mime).put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
+    api("/api/media","POST",payload,token)
+}
+
+private suspend fun downloadAndOpenMedia(context: android.content.Context, id: Long, token: String) = withContext(Dispatchers.IO) {
+    val connection=URL(API+"/api/media/$id").openConnection() as HttpURLConnection
+    try {
+        connection.setRequestProperty("Authorization","Bearer $token")
+        connection.connectTimeout=10000; connection.readTimeout=30000
+        if(connection.responseCode !in 200..299) throw IllegalStateException("Could not download attachment")
+        val mime=connection.contentType ?: "application/octet-stream"
+        val file=File(context.cacheDir,"nova-media-$id")
+        connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+        val uri=FileProvider.getUriForFile(context,context.packageName+".files",file)
+        withContext(Dispatchers.Main) {
+            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }
+    } finally { connection.disconnect() }
+}
+
+private suspend fun installLatestUpdate(context: android.content.Context) = withContext(Dispatchers.IO) {
+    if(Build.VERSION.SDK_INT>=26 && !context.packageManager.canRequestPackageInstalls()) {
+        withContext(Dispatchers.Main) { context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+context.packageName))) }
+        return@withContext
+    }
+    val connection=URL(API+"/api/app-update/download").openConnection() as HttpURLConnection
+    try {
+        connection.connectTimeout=10000; connection.readTimeout=120000
+        if(connection.responseCode !in 200..299) throw IllegalStateException("Update download failed")
+        val file=File(context.cacheDir,"nova-update.apk")
+        connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+        val uri=FileProvider.getUriForFile(context,context.packageName+".files",file)
+        withContext(Dispatchers.Main) {
+            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }
+    } finally { connection.disconnect() }
 }
 
 private suspend fun api(path: String, method: String = "GET", data: JSONObject? = null, token: String? = null): String = withContext(Dispatchers.IO) {
