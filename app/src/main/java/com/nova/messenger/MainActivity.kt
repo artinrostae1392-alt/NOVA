@@ -202,6 +202,9 @@ private fun NovaRoot() {
     var register by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var updateInfo by remember { mutableStateOf<JSONObject?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var updateDownloading by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var filter by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
@@ -224,6 +227,12 @@ private fun NovaRoot() {
             try {
                 novaRequest("/health")
                 serverOnline = true
+                try {
+                    @Suppress("DEPRECATION")
+                    val installedVersion = packageManager.getPackageInfo(context.packageName, 0).versionCode
+                    val release = JSONObject(novaRequest("/api/app-update?versionCode=" + installedVersion))
+                    if (release.optBoolean("available")) { updateInfo = release; showUpdateDialog = true }
+                } catch (_: Exception) { }
                 val direct = JSONArray(novaRequest("/api/chats", token = auth))
                 chats = (0 until direct.length()).map { i ->
                     val o = direct.getJSONObject(i)
@@ -286,6 +295,43 @@ private fun NovaRoot() {
         if (token != null) register = false
     }
     LaunchedEffect(token) { if (token != null) loadHome() }
+
+    fun installLatestUpdate() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + packageName)))
+                notice = "اجازه نصب برنامه از این منبع را فعال کن و دوباره روی نصب آپدیت بزن."
+            } catch (e: Exception) { notice = e.message ?: "بازکردن تنظیمات نصب ممکن نشد" }
+            return
+        }
+        updateDownloading = true
+        scope.launch {
+            try {
+                val apkFile = withContext(Dispatchers.IO) {
+                    val connection = (URL(NOVA_API.trimEnd('/') + "/api/app-update/download").openConnection() as HttpURLConnection)
+                    try {
+                        connection.connectTimeout = 12000
+                        connection.readTimeout = 90000
+                        connection.requestMethod = "GET"
+                        if (connection.responseCode !in 200..299) throw IllegalStateException("دریافت فایل آپدیت از سرور ناموفق بود")
+                        val file = File(context.cacheDir, "nova-update.apk")
+                        connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                        if (!file.exists() || file.length() < 1000L) throw IllegalStateException("فایل آپدیت ناقص است")
+                        val signature = file.inputStream().use { input -> byteArrayOf(input.read().toByte(), input.read().toByte()) }
+                        if (signature[0] != 0x50.toByte() || signature[1] != 0x4b.toByte()) throw IllegalStateException("فایل دریافتی APK معتبر نیست")
+                        file
+                    } finally { connection.disconnect() }
+                }
+                val uri = FileProvider.getUriForFile(context, context.packageName + ".files", apkFile)
+                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                showUpdateDialog = false
+            } catch (e: Exception) {
+                notice = e.message ?: "نصب به‌روزرسانی انجام نشد"
+            } finally { updateDownloading = false }
+        }
+    }
 
     MaterialTheme(colorScheme = scheme) {
         if (token == null) {
@@ -412,6 +458,30 @@ private fun NovaRoot() {
                     }
                 }
             }
+        }
+
+        if (showUpdateDialog && updateInfo != null) {
+            val release = updateInfo!!
+            AlertDialog(
+                onDismissRequest = { if (!updateDownloading) showUpdateDialog = false },
+                title = { Text("نسخه جدید NOVA آماده است") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("نسخه " + release.optString("versionName"))
+                        Text(release.optString("notes", "بهبود عملکرد و رفع اشکال‌ها"))
+                        Text("اندروید برنامه را روی نسخه فعلی به‌روزرسانی می‌کند؛ در صورت یکسان بودن امضای APK، حساب و اطلاعات برنامه باقی می‌مانند.", color = Muted, fontSize = 12.sp)
+                        if (updateDownloading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { installLatestUpdate() }, enabled = !updateDownloading) {
+                        Text(if (updateDownloading) "در حال دریافت…" else "دانلود و نصب")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showUpdateDialog = false }, enabled = !updateDownloading) { Text("بعداً") }
+                }
+            )
         }
 
         if (dialog.isNotBlank()) {
