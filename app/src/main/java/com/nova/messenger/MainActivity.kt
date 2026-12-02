@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { NovaApp() } }
 }
 
-private data class ChatMessage(val from: String, val text: String)
+private data class ChatMessage(val from: String, val text: String, val owner: Boolean = false, val tags: List<String> = emptyList())
 
 private suspend fun api(path: String, method: String = "GET", data: JSONObject? = null, token: String? = null): String = withContext(Dispatchers.IO) {
     val connection = URL(API + path).openConnection() as HttpURLConnection
@@ -129,7 +129,7 @@ private fun NovaApp() {
                                 busy = true
                                 try {
                                     val array = JSONArray(api("/api/messages?with=${target.trim().lowercase()}", token = token))
-                                    messages = (0 until array.length()).map { i -> val o = array.getJSONObject(i); ChatMessage(o.getString("from"), o.getString("text")) }.reversed()
+                                    messages = (0 until array.length()).map { i -> val o = array.getJSONObject(i); ChatMessage(o.getString("from"), o.getString("text"), o.optBoolean("owner"), (0 until o.optJSONArray("tags").length()).map { j -> o.getJSONArray("tags").getString(j) }) }.reversed()
                                     notice = "Conversation loaded"
                                 } catch (e: Exception) { notice = e.message ?: "Could not load messages" }
                                 busy = false
@@ -139,12 +139,24 @@ private fun NovaApp() {
                             items(messages) { item ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (item.from == username) Arrangement.End else Arrangement.Start) {
                                     Column(Modifier.widthIn(max = 280.dp).background(panel, RoundedCornerShape(16.dp)).padding(12.dp)) {
-                                        Text(if (item.from == username) "You" else "@${item.from}", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (item.from == username) "You" else "@${item.from}", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            if (item.owner) { Spacer(Modifier.width(5.dp)); Surface(color = Color(0xFF5546A8), shape = RoundedCornerShape(6.dp)) { Text("OWNER", Modifier.padding(horizontal=5.dp, vertical=2.dp), color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Bold) } }
+                                        }
+                                        if (item.tags.isNotEmpty()) Text(item.tags.joinToString(" · "), color = Cyan, fontSize = 10.sp)
                                         Text(item.text, color = primaryText)
                                     }
                                 }
                             }
                         }
+                        TextButton(enabled=target.isNotBlank(),onClick={
+                            scope.launch {
+                                try {
+                                    api("/api/reports","POST",JSONObject().put("username",target).put("reason","User report").put("details","Reported from NOVA chat"),token)
+                                    notice="Report submitted to server owner"
+                                } catch(e:Exception) { notice=e.message ?: "Report failed" }
+                            }
+                        }) { Text("Report user", color=secondary) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(message, { message = it }, label = { Text("Message") }, modifier = Modifier.weight(1f))
                             Spacer(Modifier.width(8.dp))
