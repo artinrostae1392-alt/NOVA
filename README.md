@@ -17,7 +17,7 @@ Android-first Kotlin + Jetpack Compose messaging client.
 GitHub Actions builds a debug APK on pushes to main.
 
 ## Important limitations
-This is still a prototype. It does not provide zero-latency delivery, end-to-end encryption, voice recording inside the app, push notifications, calls, or WebSocket transport. Audio can be sent by choosing an audio file from the device. Attachments are limited to 10 MB in this preview.
+This is still a prototype. It does not provide zero-latency delivery, end-to-end encryption, push notifications, calls, or WebSocket transport. Audio can be sent by choosing an audio file from the device. Attachments are limited to 10 MB in this preview.
 
 The client can connect to any configured NOVA server URL, but that does not make a phone-hosted server globally reachable by itself. Worldwide access requires a public relay/tunnel or publicly reachable host, HTTPS/TLS, domain configuration, and hardened server operations. Do not expose the current HTTP port directly to the public internet.
 
