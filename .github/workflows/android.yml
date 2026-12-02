@@ -24,3 +24,5 @@ jobs:
         with:
           name: android-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+# Rebuild after NOVA update-integrity changes
