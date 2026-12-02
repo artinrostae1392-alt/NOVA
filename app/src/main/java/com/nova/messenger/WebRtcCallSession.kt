@@ -48,6 +48,8 @@ class WebRtcCallSession(
     private val capturer: CameraVideoCapturer?
     private val textureHelper: SurfaceTextureHelper
     private var closed = false
+    private var remoteDescriptionSet = false
+    private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
 
     init {
         PeerConnectionFactory.initialize(
@@ -145,6 +147,11 @@ class WebRtcCallSession(
         val offer = SessionDescription(SessionDescription.Type.OFFER, sdp)
         peer.setRemoteDescription(object : SdpObserver {
             override fun onSetSuccess() {
+                remoteDescriptionSet = true
+                synchronized(pendingRemoteCandidates) {
+                    pendingRemoteCandidates.forEach { peer.addIceCandidate(it) }
+                    pendingRemoteCandidates.clear()
+                }
                 peer.createAnswer(object : SdpObserver {
                     override fun onCreateSuccess(description: SessionDescription) {
                         peer.setLocalDescription(object : SdpObserver {
@@ -167,7 +174,14 @@ class WebRtcCallSession(
 
     fun acceptAnswer(sdp: String) {
         peer.setRemoteDescription(object : SdpObserver {
-            override fun onSetSuccess() { onState("remote-answer-set") }
+            override fun onSetSuccess() {
+                remoteDescriptionSet = true
+                synchronized(pendingRemoteCandidates) {
+                    pendingRemoteCandidates.forEach { peer.addIceCandidate(it) }
+                    pendingRemoteCandidates.clear()
+                }
+                onState("remote-answer-set")
+            }
             override fun onSetFailure(error: String) { onState("remote-answer-error:$error") }
             override fun onCreateSuccess(value: SessionDescription) { }
             override fun onCreateFailure(error: String) { onState("remote-answer-error:$error") }
@@ -175,7 +189,9 @@ class WebRtcCallSession(
     }
 
     fun addRemoteIce(sdp: String, lineIndex: Int, mid: String) {
-        peer.addIceCandidate(IceCandidate(mid, lineIndex, sdp))
+        val candidate = IceCandidate(mid, lineIndex, sdp)
+        if (remoteDescriptionSet) peer.addIceCandidate(candidate)
+        else synchronized(pendingRemoteCandidates) { pendingRemoteCandidates.add(candidate) }
     }
 
     fun setMicrophoneEnabled(enabled: Boolean) { audioTrack.setEnabled(enabled) }
