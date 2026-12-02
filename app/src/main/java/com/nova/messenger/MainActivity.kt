@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -137,6 +138,20 @@ private fun NovaSticker(mediaId: String, token: String) {
     } else {
         Text(if (failed) "استیکر در دسترس نیست" else "در حال بارگذاری استیکر…", color = Muted, fontSize = 12.sp)
     }
+}
+
+private suspend fun downloadNovaSticker(mediaId: String, token: String): Pair<ByteArray, String> = withContext(Dispatchers.IO) {
+    val connection = URL(NOVA_API + "/api/media/" + mediaId).openConnection() as HttpURLConnection
+    try {
+        connection.setRequestProperty("Authorization", "Bearer " + token)
+        connection.connectTimeout = 8000
+        connection.readTimeout = 20000
+        if (connection.responseCode !in 200..299) throw IllegalStateException("دریافت استیکر ناموفق بود")
+        val mime = connection.contentType?.substringBefore(';')?.trim()?.takeIf { it.startsWith("image/") } ?: "image/png"
+        val bytes = connection.inputStream.use { it.readBytes() }
+        if (bytes.isEmpty() || bytes.size > 10 * 1024 * 1024) throw IllegalStateException("فایل استیکر معتبر نیست")
+        Pair(bytes, mime)
+    } finally { connection.disconnect() }
 }
 
 private suspend fun openNovaMedia(context: Context, mediaId: String, token: String) {
@@ -427,6 +442,16 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var mediaNotice by remember { mutableStateOf("") }
     var sendingMedia by remember { mutableStateOf(false) }
     var showEmoji by remember { mutableStateOf(false) }
+    var showStickerPack by remember { mutableStateOf(false) }
+    val favoriteStickers = remember {
+        mutableStateListOf<String>().apply {
+            val raw = context.getSharedPreferences("nova_stickers", Context.MODE_PRIVATE).getString("favorites", "[]") ?: "[]"
+            try { val saved = JSONArray(raw); for (i in 0 until saved.length()) { val id = saved.optString(i); if (id.matches(Regex("\\d+")) && !contains(id)) add(id) } } catch (_: Exception) {}
+        }
+    }
+    fun persistStickerFavorites() {
+        context.getSharedPreferences("nova_stickers", Context.MODE_PRIVATE).edit().putString("favorites", JSONArray(favoriteStickers).toString()).apply()
+    }
     var recording by remember { mutableStateOf(false) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceFile by remember { mutableStateOf<File?>(null) }
@@ -530,6 +555,14 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             if (!mine) Text(msg.sender, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             if (stickerId != null) {
                                 NovaSticker(stickerId, token)
+                                TextButton(onClick = {
+                                    if (!favoriteStickers.contains(stickerId)) {
+                                        favoriteStickers.add(0, stickerId)
+                                        while (favoriteStickers.size > 40) favoriteStickers.removeAt(favoriteStickers.lastIndex)
+                                        persistStickerFavorites()
+                                        mediaNotice = "به استیکرهای ذخیره‌شده اضافه شد"
+                                    } else mediaNotice = "این استیکر قبلاً ذخیره شده است"
+                                }) { Icon(Icons.Filled.BookmarkAdd, null, tint = Teal); Text("ذخیره در استیکرهای من", color = Teal, fontSize = 11.sp) }
                             } else if (mediaId != null) {
                                 TextButton(onClick = {
                                     scope.launch {
@@ -550,6 +583,35 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
         }
         val visibleNotice = mediaNotice.ifBlank { notice }
         if (visibleNotice.isNotBlank()) Text(visibleNotice, color = if (visibleNotice.contains("شد")) Teal else Color(0xFFB54747), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (showStickerPack) {
+            Column(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("استیکرهای من", color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { stickerPicker.launch("image/*") }) { Icon(Icons.Filled.Add, null); Text("افزودن") }
+                    TextButton(onClick = { showStickerPack = false }) { Text("بستن") }
+                }
+                if (favoriteStickers.isEmpty()) Text("هنوز استیکری ذخیره نکرده‌ای. از استیکرهای دریافتی ذخیره کن یا استیکر جدید اضافه کن.", color = Muted, fontSize = 11.sp)
+                else LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(favoriteStickers.toList()) { savedId ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = White, modifier = Modifier.size(82.dp).clickable(enabled = !sendingMedia) {
+                                sendingMedia = true
+                                scope.launch {
+                                    try {
+                                        val (bytes, mime) = downloadNovaSticker(savedId, token)
+                                        uploadNovaBytes(bytes, "sticker-$savedId", mime, chat, token, asSticker = true)
+                                        mediaNotice = "استیکر ارسال شد"
+                                        onRefresh()
+                                    } catch (e: Exception) { mediaNotice = e.message ?: "ارسال استیکر ناموفق بود" }
+                                    sendingMedia = false
+                                }
+                            }, shadowElevation = 1.dp) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NovaSticker(savedId, token) } }
+                            TextButton(onClick = { favoriteStickers.remove(savedId); persistStickerFavorites() }, contentPadding = PaddingValues(0.dp)) { Text("حذف", color = Color(0xFFB54747), fontSize = 10.sp) }
+                        }
+                    }
+                }
+            }
+        }
         if (showEmoji) {
             Row(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 listOf("😀","😂","😍","🥳","👍","❤️","🔥","👏","🎉","😎").forEach { emoji ->
@@ -567,7 +629,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceRecording()
                     else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 }, enabled = !sendingMedia) { Icon(if (recording) Icons.Filled.StopCircle else Icons.Filled.Mic, if (recording) "پایان ضبط" else "ضبط ویس", tint = if (recording) Color(0xFFD04D58) else Teal) }
-                IconButton(onClick = { stickerPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.StickyNote2, "ارسال استیکر تصویری", tint = Teal) }
+                IconButton(onClick = { showStickerPack = !showStickerPack; showEmoji = false }) { Icon(Icons.Filled.StickyNote2, "استیکرهای من", tint = Teal) }
+                IconButton(onClick = { stickerPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.AddPhotoAlternate, "ارسال استیکر جدید", tint = Teal) }
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
                 OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text("پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
                 Spacer(Modifier.width(7.dp))
