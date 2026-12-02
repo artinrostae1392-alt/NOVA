@@ -389,6 +389,12 @@ private fun NovaApp() {
                         Text("Settings", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                         Text("Account: @$username", color = secondary)
                         Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(serverUrl,{serverUrl=it},label={Text("Server URL (public domain or IP)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        OutlinedButton(onClick={API=serverUrl.trim().trimEnd('/');context.getSharedPreferences("nova_settings",0).edit().putString("server_url",API).apply();notice="Server address saved"}){Text("Save server address")}
+                        OutlinedButton(enabled=!busy,onClick={scope.launch{busy=true;try{val info=JSONObject(api("/api/app-update?versionCode=2"));updateInfo=if(info.optBoolean("available"))"Update available: \${info.optString("versionName")}\n\${info.optString("notes")}" else "NOVA is up to date";notice=updateInfo}catch(e:Exception){updateInfo=e.message?:"Update check failed";notice=updateInfo};busy=false}}){Text("Check for updates")}
+                        Text(updateInfo,color=secondary,fontSize=12.sp)
+                        OutlinedButton(enabled=!busy&&updateInfo.startsWith("Update available"),onClick={scope.launch{busy=true;try{installLatestUpdate(context);notice="Opening Android installer"}catch(e:Exception){notice=e.message?:"Update install failed"};busy=false}}){Text("Download and install update")}
+                        Spacer(Modifier.height(12.dp))
                         Text(notice, color = secondary, fontSize = 12.sp)
                         Spacer(Modifier.height(18.dp))
                         OutlinedButton(onClick = { token = null; password = ""; messages = emptyList(); notice = "Signed out" }) { Text("Sign out") }
