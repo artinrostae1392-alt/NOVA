@@ -1,22 +1,24 @@
 # NOVA Messenger
 
-NOVA is an Android-first messaging project. This repository currently contains the initial Android application shell and automated debug APK build.
+Android-first Kotlin + Jetpack Compose messaging client.
 
-## Current status
-- Native Android app using Kotlin and Jetpack Compose
-- Initial Chats / Contacts / Settings navigation
-- Light and dark appearance toggle
-- GitHub Actions workflow for building a debug APK
-
-## Not implemented yet
-Authentication, SMS OTP, server API, WebSocket messaging, media uploads, push notifications, groups, channels, and end-to-end encryption are not implemented in this initial scaffold. The welcome screen is intentionally honest about this.
+## Included in this preview
+- Account registration and login against NOVA-SERVER
+- Direct messages, groups and public channels
+- Group owner and server owner badges
+- Channel subscriber discussion rooms
+- Image, video and audio attachment upload (10 MB per file) with authenticated download/open
+- Large emoji sticker cards
+- Automatic foreground refresh while a conversation is open (about every 1.4 seconds; not WebSocket)
+- Configurable server URL
+- In-app update check and Android package installer handoff
 
 ## Build
-Open this project in Android Studio, or run the Gradle assembleDebug task with JDK 17 and Android SDK 35 installed. GitHub Actions builds the APK on pushes to main and on manual workflow dispatch.
+GitHub Actions builds a debug APK on pushes to main.
 
-## Planned architecture
-- Android: Kotlin + Jetpack Compose
-- Realtime: WebSocket
-- Database: PostgreSQL on the host device for the first self-hosted deployment
-- Public reachability: secure tunnel / relay where the ISP uses CGNAT
-- Secrets: never commit OTP provider credentials, signing keys, or production secrets.
+## Important limitations
+This is still a prototype. It does not provide zero-latency delivery, end-to-end encryption, voice recording inside the app, push notifications, calls, or WebSocket transport. Audio can be sent by choosing an audio file from the device. Attachments are limited to 10 MB in this preview.
+
+The client can connect to any configured NOVA server URL, but that does not make a phone-hosted server globally reachable by itself. Worldwide access requires a public relay/tunnel or publicly reachable host, HTTPS/TLS, domain configuration, and hardened server operations. Do not expose the current HTTP port directly to the public internet.
+
+For reliable in-app upgrades, every future NOVA APK must be signed with the same private signing key as the installed app. Configure a protected release-signing key in CI before distributing production updates; debug APK signatures are not a production update strategy.
