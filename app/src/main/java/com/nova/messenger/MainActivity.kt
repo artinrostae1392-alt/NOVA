@@ -45,8 +45,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private val Violet = Color(0xFF7567F8)
-private val Cyan = Color(0xFF4CC9D8)
+private val Violet = Color(0xFF2AABEE)
+private val Cyan = Color(0xFF66D9EF)
 private var API = "http://127.0.0.1:8787"
 
 class MainActivity : ComponentActivity() {
@@ -258,10 +258,10 @@ private fun NovaApp() {
         }
     }
 
-    val bg = if (dark) Color(0xFF0D1020) else Color(0xFFF5F6FC)
-    val panel = if (dark) Color(0xFF171B30) else Color.White
-    val primaryText = if (dark) Color.White else Color(0xFF171A2B)
-    val secondary = if (dark) Color(0xFF9BA3BC) else Color(0xFF727991)
+    val bg = if (dark) Color(0xFF0E1621) else Color(0xFFF2F6FA)
+    val panel = if (dark) Color(0xFF17212B) else Color.White
+    val primaryText = if (dark) Color(0xFFEAF2F8) else Color(0xFF17212B)
+    val secondary = if (dark) Color(0xFF8FA3B8) else Color(0xFF718096)
 
     LaunchedEffect(token,selected,target,activeGroupId,activeChannelId,channelDiscussion) {
         while(token!=null) {
@@ -289,8 +289,8 @@ private fun NovaApp() {
                 NavigationBarItem(selected == 4, { selected = 4 }, icon = { Icon(Icons.Outlined.Settings, null) }, label = { Text("Settings") })
             }
         }) { padding ->
-            Column(Modifier.fillMaxSize().background(bg).padding(padding).padding(horizontal = 22.dp)) {
-                Spacer(Modifier.height(20.dp))
+            Column(Modifier.fillMaxSize().background(bg).padding(padding).padding(horizontal = 16.dp)) {
+                Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Violet, Cyan)), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Text("N", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black) }
                     Spacer(Modifier.width(12.dp))
@@ -300,7 +300,7 @@ private fun NovaApp() {
                     }
                     TextButton(onClick = { dark = !dark }) { Text(if (dark) "Light" else "Dark") }
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
                 if (token == null) {
                     Text(if (registerMode) "Create account" else "Welcome back", color = primaryText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                     Text("Connect to your NOVA server", color = secondary, fontSize = 13.sp)
@@ -347,7 +347,7 @@ private fun NovaApp() {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(messages) { item ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (item.from == username) Arrangement.End else Arrangement.Start) {
-                                    Column(Modifier.widthIn(max = 280.dp).background(panel, RoundedCornerShape(16.dp)).padding(12.dp)) {
+                                    Column(Modifier.widthIn(max = 300.dp).background(if (item.from == username) Brush.linearGradient(listOf(Color(0xFF245B83), Color(0xFF287CA5))) else Brush.linearGradient(listOf(panel, panel)), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (item.from == username) 18.dp else 5.dp, bottomEnd = if (item.from == username) 5.dp else 18.dp)).padding(13.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (item.from == username) "You" else "@${item.from}", color = Violet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             if (item.owner) { Spacer(Modifier.width(5.dp)); Surface(color = runCatching { Color(android.graphics.Color.parseColor(item.ownerColor)) }.getOrDefault(Color(0xFF5546A8)), shape = RoundedCornerShape(6.dp)) { Text("OWNER", Modifier.padding(horizontal=5.dp, vertical=2.dp), color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Bold) } }
@@ -421,7 +421,7 @@ private fun NovaApp() {
                                 Text("Group owner: @${activeGroupOwner}",color=secondary,fontSize=12.sp)
                             }
                             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                items(groupMessages){item->Row(Modifier.fillMaxWidth(),horizontalArrangement=if(item.from==username)Arrangement.End else Arrangement.Start){Column(Modifier.widthIn(max=280.dp).background(panel,RoundedCornerShape(15.dp)).padding(11.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${item.from}",color=Violet,fontSize=11.sp,fontWeight=FontWeight.Bold);if(item.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("SERVER OWNER",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(item.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){item.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(item.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(item.mediaId!=null) TextButton(onClick={scope.launch{try{downloadAndOpenMedia(context,item.mediaId,token!!)}catch(e:Exception){notice=e.message?:"Download failed"}}}){Text("📎 Open attachment #${item.mediaId}")}else if(item.sticker!=null) Surface(color=Color(0xFF252D4B),shape=RoundedCornerShape(22.dp),shadowElevation=12.dp){Text(item.sticker,Modifier.padding(14.dp),fontSize=54.sp)}else Text(item.text,color=primaryText)}}}
+                                items(groupMessages){item->Row(Modifier.fillMaxWidth(),horizontalArrangement=if(item.from==username)Arrangement.End else Arrangement.Start){Column(Modifier.widthIn(max=300.dp).background(if(item.from==username) Brush.linearGradient(listOf(Color(0xFF245B83),Color(0xFF287CA5))) else Brush.linearGradient(listOf(panel,panel)),RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(item.from==username)18.dp else 5.dp,bottomEnd=if(item.from==username)5.dp else 18.dp)).padding(13.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text("@${item.from}",color=Violet,fontSize=11.sp,fontWeight=FontWeight.Bold);if(item.owner){Spacer(Modifier.width(4.dp));Surface(color=Color(0xFF5546A8),shape=RoundedCornerShape(5.dp)){Text("SERVER OWNER",Modifier.padding(horizontal=5.dp,vertical=2.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Bold)}}};if(item.tags.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){item.tags.forEach{tag->val badgeColor=runCatching{Color(android.graphics.Color.parseColor(item.tagColors[tag]?:"#4CC9D8"))}.getOrDefault(Cyan);Surface(color=badgeColor.copy(alpha=0.18f),shape=RoundedCornerShape(6.dp)){Text(tag,Modifier.padding(horizontal=6.dp,vertical=3.dp),color=badgeColor,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}}};if(item.mediaId!=null) TextButton(onClick={scope.launch{try{downloadAndOpenMedia(context,item.mediaId,token!!)}catch(e:Exception){notice=e.message?:"Download failed"}}}){Text("📎 Open attachment #${item.mediaId}")}else if(item.sticker!=null) Surface(color=Color(0xFF252D4B),shape=RoundedCornerShape(22.dp),shadowElevation=12.dp){Text(item.sticker,Modifier.padding(14.dp),fontSize=54.sp)}else Text(item.text,color=primaryText)}}}
                             }
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("🔥","💎","🚀","🎉","❤️").forEach{sticker->TextButton(enabled=!busy,onClick={scope.launch{try{api("/api/groups/${activeGroupId}/messages","POST",JSONObject().put("text","[[sticker:$sticker]]"),token);groupMessages=parseMessages(JSONArray(api("/api/groups/${activeGroupId}/messages",token=token))).reversed()}catch(e:Exception){notice=e.message?:"Sticker failed"}}}){Text(sticker,fontSize=20.sp)}}}
                             Row(verticalAlignment=Alignment.CenterVertically){
