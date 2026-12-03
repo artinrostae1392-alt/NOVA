@@ -214,6 +214,8 @@ private fun NovaRoot() {
     var me by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf("fa") }
     var password by remember { mutableStateOf("") }
     var register by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -319,6 +321,8 @@ private fun NovaRoot() {
         me = prefs.getString("username", "") ?: ""
         displayName = prefs.getString("display_name", "") ?: ""
         phoneNumber = prefs.getString("phone_number", "") ?: ""
+        bio = prefs.getString("bio", "") ?: ""
+        language = prefs.getString("language", "fa") ?: "fa"
         dark = prefs.getBoolean("dark_mode", false)
         if (token != null) register = false
     }
@@ -401,7 +405,11 @@ private fun NovaRoot() {
 
     MaterialTheme(colorScheme = scheme) {
         if (token == null) {
-            AuthScreen(me, { me = it }, displayName, { displayName = it }, phoneNumber, { phoneNumber = it }, password, { password = it }, register, { register = it }, busy, notice, {
+            AuthScreen(me, { me = it }, displayName, { displayName = it }, phoneNumber, { phoneNumber = it }, password, { password = it }, register, { register = it }, busy, notice, serverUrl, onSaveServerUrl = { raw ->
+                val normalized = raw.trim().trimEnd('/')
+                if (!(normalized.startsWith("http://") || normalized.startsWith("https://"))) notice = "نشانی سرور باید با http:// یا https:// شروع شود"
+                else { serverUrl = normalized; NOVA_API = normalized; prefs.edit().putString("server_url", normalized).apply(); serverOnline = false }
+            }, english = language == "en", onSubmit = {
                 if (me.isBlank() || password.isBlank() || (register && displayName.isBlank())) { notice = "نام کاربری، نام نمایشی و گذرواژه را وارد کن"; return@AuthScreen }
                 busy = true
                 scope.launch {
@@ -424,7 +432,7 @@ private fun NovaRoot() {
         } else if (callTarget != null) {
             CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), isIncoming = isIncomingCall, onBack = { callTarget = null; isIncomingCall = false }, onNotice = { notice = it })
         } else if (showNewMessage) {
-            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat ->
+            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat ->
                 showNewMessage = false
                 val forwarded = forwardMessage
                 forwardMessage = null
@@ -527,14 +535,15 @@ private fun NovaRoot() {
                             }
                         }
                     } else {
-                        SettingsScreen(me, displayName, phoneNumber, dark, { dark = it; prefs.edit().putBoolean("dark_mode", it).apply() }, onSaveProfile = { newName, newPhone ->
+                        SettingsScreen(me, displayName, phoneNumber, bio, dark, language, onLanguage = { language = it; prefs.edit().putString("language", it).apply() }, onDark = { dark = it; prefs.edit().putBoolean("dark_mode", it).apply() }, onSaveProfile = { newName, newPhone, newBio ->
                             busy = true
                             scope.launch {
                                 try {
-                                    val profile = JSONObject(novaRequest("/api/profile/update", "POST", JSONObject().put("displayName", newName).put("phoneNumber", newPhone), token))
+                                    val profile = JSONObject(novaRequest("/api/profile/update", "POST", JSONObject().put("displayName", newName).put("phoneNumber", newPhone).put("bio", newBio), token))
                                     displayName = profile.optString("displayName", newName)
                                     phoneNumber = profile.optString("phoneNumber", newPhone)
-                                    prefs.edit().putString("display_name", displayName).putString("phone_number", phoneNumber).apply()
+                                    bio = profile.optString("bio", newBio)
+                                    prefs.edit().putString("display_name", displayName).putString("phone_number", phoneNumber).putString("bio", bio).apply()
                                     notice = "اطلاعات حساب ذخیره شد"
                                 } catch (e: Exception) { notice = e.message ?: "ذخیره اطلاعات ناموفق بود" }
                                 busy = false
