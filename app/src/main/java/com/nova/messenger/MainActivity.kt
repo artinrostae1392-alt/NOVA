@@ -275,6 +275,7 @@ private fun NovaRoot() {
                 try {
                     val d = JSONArray(prefs.getString("cache_chats", "[]"))
                     chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage")) }
+                    chats = listOf(NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
                     groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members")) }
                     val ch = JSONArray(prefs.getString("cache_channels", "[]"))
@@ -917,7 +918,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                 } catch (e: Exception) { mediaNotice = e.message ?: "حذف دوطرفه انجام نشد" }
                             }
                         })
-                    } else {
+                    } else if (chat.type != "saved") {
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
                             showChatMenu = false
                             scope.launch {
