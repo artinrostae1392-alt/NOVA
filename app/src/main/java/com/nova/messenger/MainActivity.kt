@@ -1203,8 +1203,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 if (featureFlags.optBoolean("file_sharing", true)) {
                     IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
                     IconButton(onClick = { filePicker.launch("*/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.AttachFile, "ارسال فایل", tint = Teal) }
+                    IconButton(onClick = { mediaPicker.launch("audio/*") }, enabled = !sendingMedia && !recording) { Icon(Icons.Filled.AudioFile, "ارسال فایل صوتی", tint = Teal) }
                 }
-                if (featureFlags.optBoolean("voice_messages", true)) IconButton(onClick = { mediaPicker.launch("audio/*") }, enabled = !sendingMedia && !recording) { Icon(Icons.Filled.AudioFile, "انتخاب فایل صوتی", tint = Teal) }
                 if (featureFlags.optBoolean("voice_messages", true)) IconButton(onClick = {
                     if (recording) finishVoiceRecording()
                     else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceRecording()
