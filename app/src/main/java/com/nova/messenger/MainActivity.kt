@@ -101,7 +101,7 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 }
 
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0)
-private data class NovaMessage(val sender: String, val text: String, val time: Long, val senderName: String = "")
+private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "")
 
 private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
     if (asSticker && !mime.startsWith("image/")) throw IllegalStateException("استیکر باید تصویر باشد.")
@@ -293,14 +293,14 @@ private fun NovaRoot() {
                     else -> "/api/messages?with=" + chat.id
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
-                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName")) }.reversed()
+                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName")) }.reversed()
                 val cacheKey = "cache_messages_" + chat.type + "_" + chat.id
-                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName) }).toString()).apply()
+                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName) }).toString()).apply()
                 serverOnline = true
             } catch (e: Exception) {
                 serverOnline = false
                 val cached = prefs.getString("cache_messages_" + chat.type + "_" + chat.id, "[]") ?: "[]"
-                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName")) } }
+                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName")) } }
                 catch (_: Exception) { messages = emptyList() }
                 notice = "سرورهای برنامه خاموش است؛ پیام‌های ذخیره‌شده نمایش داده می‌شوند."
             }
@@ -753,6 +753,24 @@ private fun avatarColor(seed: String): Color {
 
 @Composable
 private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onStartCall: (String) -> Unit, onSend: () -> Unit, onRefresh: () -> Unit) {
+    var showChatMenu by remember { mutableStateOf(false) }
+    var messageMenuId by remember { mutableStateOf<Long?>(null) }
+    suspend fun deleteMessage(messageId: Long, scopeName: String) {
+        try {
+            val route = when (chat.type) {
+                "group" -> "/api/groups/" + chat.id + "/messages/" + messageId + "?scope=" + scopeName
+                "channel" -> "/api/channels/" + chat.id + "/posts/" + messageId + "?scope=" + scopeName
+                else -> "/api/messages/" + messageId + "?scope=" + scopeName
+            }
+            novaRequest(route, "DELETE", token = token)
+            mediaNotice = if (scopeName == "everyone") "پیام برای همه حذف شد" else "پیام از گفت‌وگوی تو حذف شد"
+            messageMenuId = null
+            onRefresh()
+        } catch (e: Exception) {
+            mediaNotice = e.message ?: "حذف پیام انجام نشد"
+        }
+    }
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mediaNotice by remember { mutableStateOf("") }
@@ -862,7 +880,23 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 IconButton(onClick = { onStartCall("video") }) { Icon(Icons.Filled.Videocam, "تماس تصویری", tint = White) }
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, null, tint = White) }
-            IconButton(onClick = {}) { Icon(Icons.Filled.MoreVert, null, tint = White) }
+            Box {
+                IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Filled.MoreVert, null, tint = White) }
+                DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
+                    DropdownMenuItem(text = { Text(if (chat.type == "direct") "حذف گفتگو برای من" else if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
+                        showChatMenu = false
+                        scope.launch {
+                            try {
+                                if (chat.type == "direct") novaRequest("/api/chats/" + chat.id + "/hide", "POST", JSONObject(), token)
+                                else if (chat.type == "group") novaRequest("/api/groups/" + chat.id, "DELETE", token = token)
+                                else novaRequest("/api/channels/" + chat.id, "DELETE", token = token)
+                                mediaNotice = if (chat.type == "direct") "گفتگو از فهرست تو حذف شد" else if (chat.type == "group") "گروه حذف شد" else "کانال حذف شد"
+                                onBack()
+                            } catch (e: Exception) { mediaNotice = e.message ?: "عملیات حذف انجام نشد" }
+                        }
+                    })
+                }
+            }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { msg ->
@@ -895,7 +929,16 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                     Text("پیوست رسانه · برای بازکردن بزن", color = Teal, fontSize = 12.sp)
                                 }
                             } else Text(msg.text, color = Ink, fontSize = 14.sp)
-                            Text(if (msg.time > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else "", color = Muted, fontSize = 9.sp, modifier = Modifier.align(Alignment.End))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(if (msg.time > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else "", color = Muted, fontSize = 9.sp)
+                                Box {
+                                    TextButton(onClick = { messageMenuId = msg.id }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(22.dp)) { Icon(Icons.Filled.MoreHoriz, null, tint = Muted, modifier = Modifier.size(16.dp)) }
+                                    DropdownMenu(expanded = messageMenuId == msg.id, onDismissRequest = { messageMenuId = null }) {
+                                        DropdownMenuItem(text = { Text("حذف برای من") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
+                                        if (mine) DropdownMenuItem(text = { Text("حذف برای همه") }, onClick = { scope.launch { deleteMessage(msg.id, "everyone") } })
+                                    }
+                                }
+                            }
                         }
                     }
                 }
