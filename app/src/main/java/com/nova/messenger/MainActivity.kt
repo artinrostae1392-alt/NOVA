@@ -432,7 +432,7 @@ private fun NovaRoot() {
         } else if (callTarget != null) {
             CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), isIncoming = isIncomingCall, onBack = { callTarget = null; isIncomingCall = false }, onNotice = { notice = it })
         } else if (showNewMessage) {
-            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat ->
+            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), english = language == "en", onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat ->
                 showNewMessage = false
                 val forwarded = forwardMessage
                 forwardMessage = null
@@ -490,10 +490,10 @@ private fun NovaRoot() {
                 containerColor = scheme.background,
                 bottomBar = {
                     NavigationBar(containerColor = scheme.surface, tonalElevation = 6.dp) {
-                        NavigationBarItem(selected = tab == 0, onClick = { tab = 0; loadHome() }, icon = { Icon(Icons.Filled.Chat, null) }, label = { Text("گفت‌وگوها") })
-                        NavigationBarItem(selected = tab == 1, onClick = { tab = 1; loadHome() }, icon = { Icon(Icons.Filled.People, null) }, label = { Text("گروه‌ها") })
-                        NavigationBarItem(selected = tab == 2, onClick = { tab = 2; loadHome() }, icon = { Icon(Icons.Filled.Campaign, null) }, label = { Text("کانال‌ها") })
-                        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("تنظیمات") })
+                        NavigationBarItem(selected = tab == 0, onClick = { tab = 0; loadHome() }, icon = { Icon(Icons.Filled.Chat, null) }, label = { Text(if (language == "en") "Chats" else "گفت‌وگوها") })
+                        NavigationBarItem(selected = tab == 1, onClick = { tab = 1; loadHome() }, icon = { Icon(Icons.Filled.People, null) }, label = { Text(if (language == "en") "Groups" else "گروه‌ها") })
+                        NavigationBarItem(selected = tab == 2, onClick = { tab = 2; loadHome() }, icon = { Icon(Icons.Filled.Campaign, null) }, label = { Text(if (language == "en") "Channels" else "کانال‌ها") })
+                        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text(if (language == "en") "Settings" else "تنظیمات") })
                     }
                 },
                 floatingActionButton = {
@@ -713,6 +713,7 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayNa
 private fun NewMessageScreen(
     chats: List<NovaChat>,
     token: String,
+    english: Boolean,
     onBack: () -> Unit,
     onCreateGroup: () -> Unit,
     onCreateChannel: () -> Unit,
@@ -743,7 +744,7 @@ private fun NewMessageScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "بازگشت", tint = Ink) }
-            Text("پیام جدید", Modifier.weight(1f), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(if (english) "New message" else "پیام جدید", Modifier.weight(1f), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             IconButton(onClick = { searchUsers() }, enabled = !searchBusy) { if (searchBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Search, "جست‌وجوی کاربران", tint = Ink) }
             IconButton(onClick = { search = ""; foundUsers = emptyList() }) { Icon(Icons.Filled.Close, "پاک کردن جست‌وجو", tint = Ink) }
         }
@@ -757,22 +758,22 @@ private fun NewMessageScreen(
                 Row(Modifier.fillMaxWidth().clickable(onClick = onCreateGroup).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).background(Color(0xFFE5F3FF), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.GroupAdd, null, tint = Color(0xFF168FE5), modifier = Modifier.size(24.dp)) }
                     Spacer(Modifier.width(14.dp))
-                    Text("گروه جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(if (english) "New group" else "گروه جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
                 HorizontalDivider(color = Color(0xFFF0F1F5), modifier = Modifier.padding(start = 72.dp))
                 Row(Modifier.fillMaxWidth().clickable(onClick = onCreateChannel).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).background(Color(0xFFE8F8EE), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Campaign, null, tint = Color(0xFF28B85A), modifier = Modifier.size(24.dp)) }
                     Spacer(Modifier.width(14.dp))
-                    Text("کانال جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(if (english) "New channel" else "کانال جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text("مخاطبان اخیر", color = Color(0xFF278CB9), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Text(if (english) "Contacts" else "مخاطبان اخیر", color = Color(0xFF278CB9), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         OutlinedTextField(
             value = search, onValueChange = { search = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-            placeholder = { Text("جست‌وجوی مخاطب") },
+            placeholder = { Text(if (english) "Search by username" else "جست‌وجوی مخاطب") },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Muted) },
             singleLine = true, shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White)
@@ -780,7 +781,7 @@ private fun NewMessageScreen(
         val recent = (chats.filter { it.name.contains(search, true) || it.preview.contains(search, true) } + foundUsers)
             .distinctBy { it.type + ":" + it.id }
         if (recent.isEmpty()) {
-            EmptyState(if (search.isBlank()) "مخاطبی پیدا نشد" else "کاربری پیدا نشد؛ برای جست‌وجو روی ذره‌بین بزن.", "با نام کاربری می‌توانی گفت‌وگوی خصوصی جدید شروع کنی.")
+            EmptyState(if (search.isBlank()) { if (english) "No contacts yet" else "مخاطبی پیدا نشد" } else { if (english) "No users found. Tap search." else "کاربری پیدا نشد؛ برای جست‌وجو روی ذره‌بین بزن." }, if (english) "Search a username to start a private chat." else "با نام کاربری می‌توانی گفت‌وگوی خصوصی جدید شروع کنی.")
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                 items(recent) { chat ->
@@ -794,7 +795,7 @@ private fun NewMessageScreen(
                         Spacer(Modifier.width(13.dp))
                         Column(Modifier.weight(1f)) {
                             Text(chat.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(chat.preview.ifBlank { "شروع گفت‌وگو" }, color = Muted, fontSize = 12.sp, maxLines = 1)
+                            Text(chat.preview.ifBlank { if (english) "Start a chat" else "شروع گفت‌وگو" }, color = Muted, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                     HorizontalDivider(color = Color(0xFFE9EAF0), thickness = 0.6.dp)
