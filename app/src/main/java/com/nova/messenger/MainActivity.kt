@@ -883,18 +883,40 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             Box {
                 IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Filled.MoreVert, null, tint = White) }
                 DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
-                    DropdownMenuItem(text = { Text(if (chat.type == "direct") "حذف گفتگو برای من" else if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
-                        showChatMenu = false
-                        scope.launch {
-                            try {
-                                if (chat.type == "direct") novaRequest("/api/chats/" + chat.id + "/hide", "POST", JSONObject(), token)
-                                else if (chat.type == "group") novaRequest("/api/groups/" + chat.id, "DELETE", token = token)
-                                else novaRequest("/api/channels/" + chat.id, "DELETE", token = token)
-                                mediaNotice = if (chat.type == "direct") "گفتگو از فهرست تو حذف شد" else if (chat.type == "group") "گروه حذف شد" else "کانال حذف شد"
-                                onBack()
-                            } catch (e: Exception) { mediaNotice = e.message ?: "عملیات حذف انجام نشد" }
-                        }
-                    })
+                    if (chat.type == "direct") {
+                        DropdownMenuItem(text = { Text("حذف گفتگو برای من") }, onClick = {
+                            showChatMenu = false
+                            scope.launch {
+                                try {
+                                    novaRequest("/api/chats/" + chat.id + "/hide", "POST", JSONObject(), token)
+                                    mediaNotice = "گفتگو از فهرست تو حذف شد"
+                                    onBack()
+                                } catch (e: Exception) { mediaNotice = e.message ?: "حذف گفتگو انجام نشد" }
+                            }
+                        })
+                        DropdownMenuItem(text = { Text("حذف گفتگو برای هر دو طرف", color = Color(0xFFB54747)) }, onClick = {
+                            showChatMenu = false
+                            scope.launch {
+                                try {
+                                    novaRequest("/api/chats/" + chat.id, "DELETE", token = token)
+                                    mediaNotice = "گفتگو برای هر دو طرف حذف شد"
+                                    onBack()
+                                } catch (e: Exception) { mediaNotice = e.message ?: "حذف دوطرفه انجام نشد" }
+                            }
+                        })
+                    } else {
+                        DropdownMenuItem(text = { Text(if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
+                            showChatMenu = false
+                            scope.launch {
+                                try {
+                                    if (chat.type == "group") novaRequest("/api/groups/" + chat.id, "DELETE", token = token)
+                                    else novaRequest("/api/channels/" + chat.id, "DELETE", token = token)
+                                    mediaNotice = if (chat.type == "group") "گروه حذف شد" else "کانال حذف شد"
+                                    onBack()
+                                } catch (e: Exception) { mediaNotice = e.message ?: "عملیات حذف انجام نشد" }
+                            }
+                        })
+                    }
                 }
             }
         }
