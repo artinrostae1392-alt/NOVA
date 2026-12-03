@@ -55,17 +55,17 @@ import java.io.File
 import java.security.MessageDigest
 
 @Volatile private var NOVA_API = "http://127.0.0.1:8787"
-private val Teal = Color(0xFF168C83)
+private val Teal = Color(0xFF168FE5)
 private val Ink = Color(0xFF172B35)
 private val Muted = Color(0xFF7C8B93)
-private val Canvas = Color(0xFFF3F6F7)
+private val Canvas = Color(0xFFF3F4F8)
 private val White = Color.White
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applySharedServerAddress(intent)
-        window.statusBarColor = android.graphics.Color.rgb(22, 140, 131)
+        window.statusBarColor = android.graphics.Color.rgb(22, 143, 229)
         window.navigationBarColor = android.graphics.Color.rgb(255, 255, 255)
         setContent { CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { NovaRoot() } }
     }
@@ -222,6 +222,7 @@ private fun NovaRoot() {
     var showUpdateDialog by remember { mutableStateOf(false) }
     var updateDownloading by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
+    var showNewMessage by remember { mutableStateOf(false) }
     var filter by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var chats by remember { mutableStateOf(listOf<NovaChat>()) }
@@ -417,6 +418,8 @@ private fun NovaRoot() {
             })
         } else if (callTarget != null) {
             CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), isIncoming = isIncomingCall, onBack = { callTarget = null; isIncomingCall = false }, onNotice = { notice = it })
+        } else if (showNewMessage) {
+            NewMessageScreen(chats = chats, onBack = { showNewMessage = false }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat -> showNewMessage = false; active = chat; notice = "" })
         } else if (active != null) {
             ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy,
                 onBack = { active = null; loadHome() },
@@ -456,17 +459,19 @@ private fun NovaRoot() {
                     }
                 },
                 floatingActionButton = {
-                    if (tab != 3) FloatingActionButton(onClick = { dialog = when (tab) { 1 -> "group"; 2 -> "channel"; else -> "chat" }; dialogName = ""; dialogDescription = "" }, containerColor = Teal, contentColor = White) { Icon(Icons.Filled.Edit, "شروع") }
+                    if (tab != 3) FloatingActionButton(onClick = { showNewMessage = true }, containerColor = Teal, contentColor = White, shape = CircleShape) { Icon(Icons.Filled.AddComment, "پیام جدید") }
                 }
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
-                    Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().background(scheme.surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08B9F5), Color(0xFF5636E8), Color(0xFFB13CF0))), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Text("N", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black) }
+                        Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("NOVA", color = White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                            Text(when { syncing -> "در حال به‌روزرسانی"; !serverOnline -> "سرورهای برنامه خاموش است"; else -> when (tab) { 0 -> "پیام‌رسان شما"; 1 -> "گروه‌های شما"; 2 -> "کانال‌ها"; else -> "حساب کاربری" } }, color = if (serverOnline) Color(0xFFD8F2EF) else Color(0xFFFFD6B0), fontSize = 12.sp)
+                            Text("NOVA", color = scheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                            Text(when { syncing -> "در حال به‌روزرسانی"; !serverOnline -> "سرور در دسترس نیست"; else -> when (tab) { 0 -> "گفت‌وگوها"; 1 -> "گروه‌های شما"; 2 -> "کانال‌های شما"; else -> "حساب و تنظیمات" } }, color = Muted, fontSize = 11.sp)
                         }
-                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = White) }
-                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = White) }
+                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Teal) }
+                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = Teal) }
                     }
                     if (tab != 3) {
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), placeholder = { Text("جست‌وجو در فهرست") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = RoundedCornerShape(18.dp))
@@ -644,6 +649,81 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayNa
             }
             Spacer(Modifier.height(18.dp))
             Text("برای ورود، NOVA Server باید در دسترس باشد.", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun NewMessageScreen(
+    chats: List<NovaChat>,
+    onBack: () -> Unit,
+    onCreateGroup: () -> Unit,
+    onCreateChannel: () -> Unit,
+    onOpenChat: (NovaChat) -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Color(0xFFF3F4F8))) {
+        Row(
+            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "بازگشت", tint = Ink) }
+            Text("پیام جدید", Modifier.weight(1f), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            IconButton(onClick = {}) { Icon(Icons.Filled.Search, "جست‌وجو", tint = Ink) }
+            IconButton(onClick = {}) { Icon(Icons.Filled.Sort, "مرتب‌سازی", tint = Ink) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column {
+                Row(Modifier.fillMaxWidth().clickable(onClick = onCreateGroup).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).background(Color(0xFFE5F3FF), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.GroupAdd, null, tint = Color(0xFF168FE5), modifier = Modifier.size(24.dp)) }
+                    Spacer(Modifier.width(14.dp))
+                    Text("گروه جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                }
+                HorizontalDivider(color = Color(0xFFF0F1F5), modifier = Modifier.padding(start = 72.dp))
+                Row(Modifier.fillMaxWidth().clickable(onClick = onCreateChannel).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).background(Color(0xFFE8F8EE), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Campaign, null, tint = Color(0xFF28B85A), modifier = Modifier.size(24.dp)) }
+                    Spacer(Modifier.width(14.dp))
+                    Text("کانال جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("مخاطبان اخیر", color = Color(0xFF278CB9), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        OutlinedTextField(
+            value = search, onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            placeholder = { Text("جست‌وجوی مخاطب") },
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = Muted) },
+            singleLine = true, shape = RoundedCornerShape(24.dp),
+            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White)
+        )
+        val recent = chats.filter { it.name.contains(search, true) || it.preview.contains(search, true) }
+        if (recent.isEmpty()) {
+            EmptyState("مخاطبی پیدا نشد", "با نام کاربری مخاطب گفت‌وگوی جدید بساز.")
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                items(recent) { chat ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenChat(chat) }.padding(horizontal = 6.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(50.dp).background(avatarColor(chat.name), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(chat.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        }
+                        Spacer(Modifier.width(13.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(chat.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(chat.preview.ifBlank { "شروع گفت‌وگو" }, color = Muted, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFFE9EAF0), thickness = 0.6.dp)
+                }
+            }
         }
     }
 }
