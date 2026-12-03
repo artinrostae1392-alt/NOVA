@@ -261,7 +261,7 @@ private fun NovaRoot() {
                     val o = direct.getJSONObject(i)
                     NovaChat(o.optString("username"), o.optString("displayName").ifBlank { o.optString("username") }, o.optString("lastMessage"))
                 }
-                chats = listOf(NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
+                chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support"), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                 prefs.edit().putString("cache_chats", direct.toString()).apply()
                 val ga = JSONArray(novaRequest("/api/groups", token = auth))
                 groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members")) }
@@ -275,7 +275,7 @@ private fun NovaRoot() {
                 try {
                     val d = JSONArray(prefs.getString("cache_chats", "[]"))
                     chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage")) }
-                    chats = listOf(NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
+                    chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support"), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
                     groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members")) }
                     val ch = JSONArray(prefs.getString("cache_channels", "[]"))
@@ -293,6 +293,7 @@ private fun NovaRoot() {
                     "group" -> "/api/groups/" + chat.id + "/messages"
                     "channel" -> "/api/channels/" + chat.id + "/posts"
                     "saved" -> "/api/saved-messages"
+                    "support" -> "/api/support/messages"
                     else -> "/api/messages?with=" + chat.id
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
@@ -889,7 +890,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(when (chat.type) { "direct" -> "گفت‌وگوی خصوصی"; "group" -> "گروه NOVA"; "saved" -> "فضای شخصی تو"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
+                Text(when (chat.type) { "direct" -> "گفت‌وگوی خصوصی"; "group" -> "گروه NOVA"; "saved" -> "فضای شخصی تو"; "support" -> "حساب رسمی تأییدشده"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
             }
             if (chat.type == "direct") {
                 IconButton(onClick = { onStartCall("audio") }) { Icon(Icons.Filled.Call, "تماس صوتی", tint = White) }
@@ -902,7 +903,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     if (chat.type == "direct") {
                         DropdownMenuItem(text = { Text("حذف گفتگو برای من") }, onClick = { showChatMenu = false; pendingChatDelete = "direct_me"; confirmChatDelete = true })
                         DropdownMenuItem(text = { Text("حذف گفتگو برای هر دو طرف", color = Color(0xFFB54747)) }, onClick = { showChatMenu = false; pendingChatDelete = "direct_all"; confirmChatDelete = true })
-                    } else if (chat.type != "saved") {
+                    } else if (chat.type != "saved" && chat.type != "support") {
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
                             showChatMenu = false
                             pendingChatDelete = if (chat.type == "group") "group" else "channel"
@@ -920,7 +921,12 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
                     Surface(color = if (mine) Color(0xFFD8F4E9) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                            if (!mine) Text(msg.senderName.ifBlank { msg.sender }, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            if (!mine && msg.sender == "official_support") {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("پشتیبانی رسمی", color = Color(0xFF2478D4), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Icon(Icons.Filled.Verified, "حساب رسمی تأییدشده", tint = Color(0xFF2478D4), modifier = Modifier.size(14.dp))
+                                }
+                            } else if (!mine) Text(msg.senderName.ifBlank { msg.sender }, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             if (stickerId != null) {
                                 NovaSticker(stickerId, token)
                                 TextButton(onClick = {
@@ -948,7 +954,9 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                 Box {
                                     TextButton(onClick = { messageMenuId = msg.id }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(22.dp)) { Icon(Icons.Filled.MoreHoriz, null, tint = Muted, modifier = Modifier.size(16.dp)) }
                                     DropdownMenu(expanded = messageMenuId == msg.id, onDismissRequest = { messageMenuId = null }) {
-                                        if (chat.type == "saved") {
+                                        if (chat.type == "support") {
+                                            DropdownMenuItem(text = { Text("پیام رسمی پشتیبانی") }, onClick = { messageMenuId = null })
+                                        } else if (chat.type == "saved") {
                                             DropdownMenuItem(text = { Text("حذف از ذخیره‌شده‌ها") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
                                         } else {
                                             DropdownMenuItem(text = { Text("ذخیره پیام") }, onClick = { scope.launch { saveMessage(msg) } })
@@ -1001,7 +1009,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
         }
-        if (chat.type != "saved") Column(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).imePadding().padding(horizontal = 9.dp, vertical = 7.dp)) {
+        if (chat.type != "saved" && chat.type != "support") Column(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).imePadding().padding(horizontal = 9.dp, vertical = 7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
                 IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
