@@ -493,15 +493,15 @@ private fun NovaRoot() {
                 }
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
-                    Row(Modifier.fillMaxWidth().background(scheme.surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08B9F5), Color(0xFF5636E8), Color(0xFFB13CF0))), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Text("N", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black) }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("NOVA", color = scheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                            Text(when { syncing -> "در حال به‌روزرسانی"; !serverOnline -> "سرور در دسترس نیست"; else -> when (tab) { 0 -> "گفت‌وگوها"; 1 -> "گروه‌های شما"; 2 -> "کانال‌های شما"; else -> "حساب و تنظیمات" } }, color = Muted, fontSize = 11.sp)
+                            Text("NOVA", color = White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                            Text(when { syncing -> "در حال به‌روزرسانی"; !serverOnline -> "سرور در دسترس نیست"; else -> when (tab) { 0 -> "گفت‌وگوها"; 1 -> "گروه‌های شما"; 2 -> "کانال‌های شما"; else -> "حساب و تنظیمات" } }, color = Color(0xFFDCEEFF), fontSize = 11.sp)
                         }
-                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Teal) }
-                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = Teal) }
+                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = White) }
+                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = White) }
                     }
                     if (tab != 3) {
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), placeholder = { Text("جست‌وجو در فهرست") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = RoundedCornerShape(18.dp))
