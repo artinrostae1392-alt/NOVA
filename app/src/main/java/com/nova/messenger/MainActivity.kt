@@ -966,12 +966,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
                     Surface(color = if (mine) Color(0xFFDCEFD7) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                            if (!mine && msg.sender == "official_support") {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("پشتیبانی رسمی", color = Color(0xFF2478D4), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    Icon(Icons.Filled.Verified, "حساب رسمی تأییدشده", tint = Color(0xFF2478D4), modifier = Modifier.size(14.dp))
-                                }
-                            } else if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
                                 Text(if (msg.sender == "official_support") "پشتیبانی رسمی" else msg.senderName.ifBlank { msg.sender }, color = if (msg.sender == "official_support") Color(0xFF2478D4) else Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             }
