@@ -1204,14 +1204,16 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 OutlinedTextField(draft, onDraft, Modifier.weight(1f), enabled = featureFlags.optBoolean("text_messages", true), placeholder = { Text(if (featureFlags.optBoolean("text_messages", true)) { if (english) "Write a message…" else "پیام بنویس…" } else "ارسال پیام متنی غیرفعال است") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
                 Spacer(Modifier.width(7.dp))
                 FloatingActionButton(onClick = {
-                    val content = draft.trim()
-                    if (content.isNotEmpty()) {
-                        val target = replyTarget
-                        val outgoing = if (target != null) "[[reply:" + target.senderName.ifBlank { target.sender } + "]]\n" + target.text.take(300) + "\n[[/reply]]\n" + content else content
-                        onSend(outgoing)
-                        replyTarget = null
+                    if (featureFlags.optBoolean("text_messages", true) && !busy) {
+                        val content = draft.trim()
+                        if (content.isNotEmpty()) {
+                            val target = replyTarget
+                            val outgoing = if (target != null) "[[reply:" + target.senderName.ifBlank { target.sender } + "]]\n" + target.text.take(300) + "\n[[/reply]]\n" + content else content
+                            onSend(outgoing)
+                            replyTarget = null
+                        }
                     }
-                }, enabled = featureFlags.optBoolean("text_messages", true) && !busy, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
+                }, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
         }
