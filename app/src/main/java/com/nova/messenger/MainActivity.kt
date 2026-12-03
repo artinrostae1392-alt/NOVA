@@ -712,12 +712,31 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayNa
 @Composable
 private fun NewMessageScreen(
     chats: List<NovaChat>,
+    token: String,
     onBack: () -> Unit,
     onCreateGroup: () -> Unit,
     onCreateChannel: () -> Unit,
     onOpenChat: (NovaChat) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
+    var foundUsers by remember { mutableStateOf(listOf<NovaChat>()) }
+    var searchBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun searchUsers() {
+        val q = search.trim()
+        if (q.isBlank()) { foundUsers = emptyList(); return }
+        searchBusy = true
+        scope.launch {
+            try {
+                val a = JSONArray(novaRequest("/api/users/search?q=" + Uri.encode(q), token = token))
+                foundUsers = (0 until a.length()).map { i ->
+                    val username = a.getJSONObject(i).optString("username")
+                    NovaChat(username, username, "شروع گفت‌وگوی خصوصی", "direct")
+                }
+            } catch (_: Exception) { foundUsers = emptyList() }
+            searchBusy = false
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color(0xFFF3F4F8))) {
         Row(
             Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 10.dp, vertical = 12.dp),
@@ -725,8 +744,8 @@ private fun NewMessageScreen(
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "بازگشت", tint = Ink) }
             Text("پیام جدید", Modifier.weight(1f), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            IconButton(onClick = {}) { Icon(Icons.Filled.Search, "جست‌وجو", tint = Ink) }
-            IconButton(onClick = {}) { Icon(Icons.Filled.Sort, "مرتب‌سازی", tint = Ink) }
+            IconButton(onClick = { searchUsers() }, enabled = !searchBusy) { if (searchBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Search, "جست‌وجوی کاربران", tint = Ink) }
+            IconButton(onClick = { search = ""; foundUsers = emptyList() }) { Icon(Icons.Filled.Close, "پاک کردن جست‌وجو", tint = Ink) }
         }
         Spacer(Modifier.height(12.dp))
         Card(
@@ -758,9 +777,10 @@ private fun NewMessageScreen(
             singleLine = true, shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White)
         )
-        val recent = chats.filter { it.name.contains(search, true) || it.preview.contains(search, true) }
+        val recent = (chats.filter { it.name.contains(search, true) || it.preview.contains(search, true) } + foundUsers)
+            .distinctBy { it.type + ":" + it.id }
         if (recent.isEmpty()) {
-            EmptyState("مخاطبی پیدا نشد", "با نام کاربری مخاطب گفت‌وگوی جدید بساز.")
+            EmptyState(if (search.isBlank()) "مخاطبی پیدا نشد" else "کاربری پیدا نشد؛ برای جست‌وجو روی ذره‌بین بزن.", "با نام کاربری می‌توانی گفت‌وگوی خصوصی جدید شروع کنی.")
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                 items(recent) { chat ->
