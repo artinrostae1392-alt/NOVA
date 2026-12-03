@@ -421,7 +421,8 @@ private fun NovaRoot() {
                         me = result.optString("username", me.trim().lowercase())
                         displayName = result.optString("displayName", displayName.ifBlank { me })
                         phoneNumber = result.optString("phoneNumber", phoneNumber)
-                        prefs.edit().putString("display_name", displayName).putString("phone_number", phoneNumber).apply()
+                        bio = result.optString("bio", bio)
+                        prefs.edit().putString("display_name", displayName).putString("phone_number", phoneNumber).putString("bio", bio).apply()
                         password = ""
                         notice = ""
                         loadHome()
