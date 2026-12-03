@@ -261,6 +261,7 @@ private fun NovaRoot() {
                     val o = direct.getJSONObject(i)
                     NovaChat(o.optString("username"), o.optString("displayName").ifBlank { o.optString("username") }, o.optString("lastMessage"))
                 }
+                chats = listOf(NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                 prefs.edit().putString("cache_chats", direct.toString()).apply()
                 val ga = JSONArray(novaRequest("/api/groups", token = auth))
                 groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members")) }
@@ -290,6 +291,7 @@ private fun NovaRoot() {
                 val route = when (chat.type) {
                     "group" -> "/api/groups/" + chat.id + "/messages"
                     "channel" -> "/api/channels/" + chat.id + "/posts"
+                    "saved" -> "/api/saved-messages"
                     else -> "/api/messages?with=" + chat.id
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
@@ -763,15 +765,26 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             val route = when (chat.type) {
                 "group" -> "/api/groups/" + chat.id + "/messages/" + messageId + "?scope=" + scopeName
                 "channel" -> "/api/channels/" + chat.id + "/posts/" + messageId + "?scope=" + scopeName
+                "saved" -> "/api/saved-messages/" + messageId
                 else -> "/api/messages/" + messageId + "?scope=" + scopeName
             }
             novaRequest(route, "DELETE", token = token)
-            mediaNotice = if (scopeName == "everyone") "پیام برای همه حذف شد" else "پیام از گفت‌وگوی تو حذف شد"
+            mediaNotice = if (chat.type == "saved") "پیام از ذخیره‌شده‌ها حذف شد" else if (scopeName == "everyone") "پیام برای همه حذف شد" else "پیام از گفت‌وگوی تو حذف شد"
             messageMenuId = null
             onRefresh()
         } catch (e: Exception) {
             mediaNotice = e.message ?: "حذف پیام انجام نشد"
         }
+    }
+
+    suspend fun saveMessage(message: NovaMessage) {
+        try {
+            novaRequest("/api/saved-messages", "POST",
+                JSONObject().put("text",message.text).put("sender",message.sender)
+                    .put("originalTime",message.time).put("sourceType",chat.type).put("sourceId",chat.id), token)
+            mediaNotice = "پیام در پیام‌های ذخیره‌شده ثبت شد"
+            messageMenuId = null
+        } catch (e: Exception) { mediaNotice = e.message ?: "ذخیره پیام ناموفق بود" }
     }
 
     var sendingMedia by remember { mutableStateOf(false) }
@@ -956,8 +969,13 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                 Box {
                                     TextButton(onClick = { messageMenuId = msg.id }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(22.dp)) { Icon(Icons.Filled.MoreHoriz, null, tint = Muted, modifier = Modifier.size(16.dp)) }
                                     DropdownMenu(expanded = messageMenuId == msg.id, onDismissRequest = { messageMenuId = null }) {
-                                        DropdownMenuItem(text = { Text("حذف برای من") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
-                                        if (mine) DropdownMenuItem(text = { Text("حذف برای همه") }, onClick = { scope.launch { deleteMessage(msg.id, "everyone") } })
+                                        if (chat.type == "saved") {
+                                            DropdownMenuItem(text = { Text("حذف از ذخیره‌شده‌ها") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
+                                        } else {
+                                            DropdownMenuItem(text = { Text("ذخیره پیام") }, onClick = { scope.launch { saveMessage(msg) } })
+                                            DropdownMenuItem(text = { Text("حذف برای من") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
+                                            if (mine) DropdownMenuItem(text = { Text("حذف برای همه") }, onClick = { scope.launch { deleteMessage(msg.id, "everyone") } })
+                                        }
                                     }
                                 }
                             }
@@ -1004,7 +1022,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).imePadding().padding(horizontal = 9.dp, vertical = 7.dp)) {
+        if (chat.type != "saved") Column(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).imePadding().padding(horizontal = 9.dp, vertical = 7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
                 IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
