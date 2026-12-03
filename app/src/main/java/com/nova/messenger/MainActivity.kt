@@ -982,7 +982,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     if (chat.type == "support" || chat.verified) Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color.White, modifier = Modifier.size(16.dp))
                     Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
-                Text(if (english) when (chat.type) { "direct" -> "Private chat · View profile"; "group" -> "NOVA group"; "saved" -> "Your personal space"; "support" -> "Verified official account"; else -> "NOVA channel" } else when (chat.type) { "direct" -> "گفت‌وگوی خصوصی · مشاهده پروفایل"; "group" -> "گروه NOVA"; "saved" -> "Your personal space"; "support" -> "Verified official account"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
+                Text(if (english) when (chat.type) { "direct" -> "Private chat · View profile"; "group" -> "NOVA group"; "saved" -> "Your personal space"; "support" -> "Verified official account"; else -> "NOVA channel" } else when (chat.type) { "direct" -> "گفت‌وگوی خصوصی · مشاهده پروفایل"; "group" -> "گروه NOVA"; "saved" -> "فضای شخصی تو"; "support" -> "حساب رسمی تأییدشده"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
             }
             if (chat.type == "direct") {
                 IconButton(onClick = { onStartCall("audio") }) { Icon(Icons.Filled.Call, if (english) "Audio call" else "تماس صوتی", tint = White) }
@@ -1138,7 +1138,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 IconButton(onClick = { showStickerPack = !showStickerPack; showEmoji = false }) { Icon(Icons.Filled.StickyNote2, "استیکرهای من", tint = Teal) }
                 IconButton(onClick = { stickerPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.AddPhotoAlternate, "ارسال استیکر جدید", tint = Teal) }
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
-                OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text("پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
+                OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text(if (english) "Write a message…" else "پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
                 Spacer(Modifier.width(7.dp))
                 FloatingActionButton(onClick = {
                     val content = draft.trim()
