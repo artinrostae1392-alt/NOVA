@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -354,6 +355,14 @@ private fun NovaRoot() {
                 catch (_: Exception) { messages = emptyList() }
                 notice = "سرورهای برنامه خاموش است؛ پیام‌های ذخیره‌شده نمایش داده می‌شوند."
             }
+        }
+    }
+
+    LaunchedEffect(token, serverUrl) {
+        val auth = token ?: return@LaunchedEffect
+        while (true) {
+            try { featureFlags = JSONObject(novaRequest("/api/features", token = auth)) } catch (_: Exception) { }
+            delay(15000)
         }
     }
 
