@@ -55,10 +55,10 @@ import java.io.File
 import java.security.MessageDigest
 
 @Volatile private var NOVA_API = "http://127.0.0.1:8787"
-private val Teal = Color(0xFF168FE5)
+private val Teal = Color(0xFF3390EC)
 private val Ink = Color(0xFF172B35)
 private val Muted = Color(0xFF7C8B93)
-private val Canvas = Color(0xFFF3F4F8)
+private val Canvas = Color(0xFFF1F3F6)
 private val White = Color.White
 
 class MainActivity : ComponentActivity() {
@@ -100,8 +100,8 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
     } finally { connection.disconnect() }
 }
 
-private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0)
-private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "")
+private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false)
+private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false)
 
 private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
     if (asSticker && !mime.startsWith("image/")) throw IllegalStateException("استیکر باید تصویر باشد.")
@@ -260,9 +260,9 @@ private fun NovaRoot() {
                 val direct = JSONArray(novaRequest("/api/chats", token = auth))
                 chats = (0 until direct.length()).map { i ->
                     val o = direct.getJSONObject(i)
-                    NovaChat(o.optString("username"), o.optString("displayName").ifBlank { o.optString("username") }, o.optString("lastMessage"))
+                    NovaChat(o.optString("username"), o.optString("displayName").ifBlank { o.optString("username") }, o.optString("lastMessage"), verified = o.optBoolean("verified"))
                 }
-                chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support"), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
+                chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support", verified = true), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                 prefs.edit().putString("cache_chats", direct.toString()).apply()
                 val ga = JSONArray(novaRequest("/api/groups", token = auth))
                 groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members")) }
@@ -275,7 +275,7 @@ private fun NovaRoot() {
                 serverOnline = false
                 try {
                     val d = JSONArray(prefs.getString("cache_chats", "[]"))
-                    chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage")) }
+                    chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage"), verified = o.optBoolean("verified")) }
                     chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support"), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
                     groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members")) }
@@ -298,14 +298,14 @@ private fun NovaRoot() {
                     else -> "/api/messages?with=" + chat.id
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
-                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName")) }.reversed()
+                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName"), o.optBoolean("verified")) }.reversed()
                 val cacheKey = "cache_messages_" + chat.type + "_" + chat.id
-                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName) }).toString()).apply()
+                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName).put("verified",it.verified) }).toString()).apply()
                 serverOnline = true
             } catch (e: Exception) {
                 serverOnline = false
                 val cached = prefs.getString("cache_messages_" + chat.type + "_" + chat.id, "[]") ?: "[]"
-                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName")) } }
+                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName"),o.optBoolean("verified")) } }
                 catch (_: Exception) { messages = emptyList() }
                 notice = "سرورهای برنامه خاموش است؛ پیام‌های ذخیره‌شده نمایش داده می‌شوند."
             }
@@ -766,7 +766,10 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, onClick: ()
         }
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Text(chat.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(chat.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                if (chat.verified || chat.type == "support") Icon(Icons.Filled.Verified, "تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(15.dp))
+            }
             Text(chat.preview.ifBlank { if (chat.type == "direct") "شروع گفت‌وگو" else chat.members.toString() + " عضو" }, color = Muted, fontSize = 12.sp, maxLines = 1)
         }
         if (chat.type == "group" || chat.type == "channel") Surface(color = Color(0xFFE3F2EF), shape = RoundedCornerShape(20.dp)) {
@@ -791,6 +794,18 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var pendingChatDelete by remember { mutableStateOf("") }
     var messageMenuId by remember { mutableStateOf<Long?>(null) }
     var replyTarget by remember { mutableStateOf<NovaMessage?>(null) }
+    var showProfile by remember { mutableStateOf(false) }
+    var profileLoading by remember { mutableStateOf(false) }
+    var profileData by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(showProfile, chat.id) {
+        if (showProfile && chat.type == "direct") {
+            profileLoading = true
+            profileData = null
+            try { profileData = JSONObject(novaRequest("/api/profile?username=" + chat.id, token = token)) }
+            catch (e: Exception) { mediaNotice = e.message ?: "دریافت پروفایل ناموفق بود" }
+            profileLoading = false
+        }
+    }
     suspend fun deleteMessage(messageId: Long, scopeName: String) {
         try {
             val route = when (chat.type) {
@@ -910,14 +925,17 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
         }
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFFE9F0F1))) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFE7EBF0))) {
         Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
             Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) { Text(chat.name.take(1).uppercase(), color = White, fontWeight = FontWeight.Bold) }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(when (chat.type) { "direct" -> "گفت‌وگوی خصوصی"; "group" -> "گروه NOVA"; "saved" -> "فضای شخصی تو"; "support" -> "حساب رسمی تأییدشده"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
+            Column(Modifier.weight(1f).clickable(enabled = chat.type == "direct") { showProfile = true }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (chat.type == "support" || chat.verified) Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                Text(when (chat.type) { "direct" -> "گفت‌وگوی خصوصی · مشاهده پروفایل"; "group" -> "گروه NOVA"; "saved" -> "فضای شخصی تو"; "support" -> "حساب رسمی تأییدشده"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
             }
             if (chat.type == "direct") {
                 IconButton(onClick = { onStartCall("audio") }) { Icon(Icons.Filled.Call, "تماس صوتی", tint = White) }
@@ -946,14 +964,17 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
-                    Surface(color = if (mine) Color(0xFFD8F4E9) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp)) {
+                    Surface(color = if (mine) Color(0xFFDCEFD7) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp)) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                             if (!mine && msg.sender == "official_support") {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("پشتیبانی رسمی", color = Color(0xFF2478D4), fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     Icon(Icons.Filled.Verified, "حساب رسمی تأییدشده", tint = Color(0xFF2478D4), modifier = Modifier.size(14.dp))
                                 }
-                            } else if (!mine) Text(msg.senderName.ifBlank { msg.sender }, color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            } else if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
+                                Text(if (msg.sender == "official_support") "پشتیبانی رسمی" else msg.senderName.ifBlank { msg.sender }, color = if (msg.sender == "official_support") Color(0xFF2478D4) else Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
                             if (stickerId != null) {
                                 NovaSticker(stickerId, token)
                                 TextButton(onClick = {
@@ -1088,6 +1109,31 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
         }
+    }
+    if (showProfile && chat.type == "direct") {
+        AlertDialog(
+            onDismissRequest = { showProfile = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(profileData?.optString("displayName").orEmpty().ifBlank { chat.name }, fontWeight = FontWeight.Bold)
+                    if (profileData?.optBoolean("verified") == true) Icon(Icons.Filled.Verified, "تیک آبی", tint = Color(0xFF2795E9), modifier = Modifier.size(19.dp))
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (profileLoading) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Teal)
+                    Text("@" + chat.id, color = Muted)
+                    if (profileData?.optBoolean("owner") == true) Text("مدیر رسمی NOVA", color = Color(0xFF2795E9), fontWeight = FontWeight.SemiBold)
+                    val tags = profileData?.optJSONArray("tags")
+                    if (tags != null && tags.length() > 0) {
+                        Text((0 until tags.length()).joinToString(" · ") { tags.optString(it) }, color = Muted, fontSize = 12.sp)
+                    }
+                    if (profileData?.optBoolean("verified") == true) Text("این حساب توسط مدیر NOVA تأیید شده است.", color = Color(0xFF2795E9), fontSize = 12.sp)
+                    if (profileData == null && !profileLoading) Text("اطلاعات پروفایل در دسترس نیست.", color = Muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showProfile = false }) { Text("بستن") } }
+        )
     }
     if (confirmChatDelete) {
         val destructive = pendingChatDelete == "direct_all" || pendingChatDelete == "group" || pendingChatDelete == "channel"
