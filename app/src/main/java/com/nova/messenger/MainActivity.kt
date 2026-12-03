@@ -742,7 +742,7 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, onClick: ()
             Text(chat.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text(chat.preview.ifBlank { if (chat.type == "direct") "شروع گفت‌وگو" else chat.members.toString() + " عضو" }, color = Muted, fontSize = 12.sp, maxLines = 1)
         }
-        if (chat.type != "direct") Surface(color = Color(0xFFE3F2EF), shape = RoundedCornerShape(20.dp)) {
+        if (chat.type == "group" || chat.type == "channel") Surface(color = Color(0xFFE3F2EF), shape = RoundedCornerShape(20.dp)) {
             Text(if (chat.type == "group") "گروه" else "کانال", color = Teal, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), fontSize = 10.sp)
         }
     }
