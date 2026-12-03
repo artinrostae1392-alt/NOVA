@@ -887,7 +887,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(if (chat.type == "direct") "گفت‌وگوی خصوصی" else if (chat.type == "group") "گروه NOVA" else "کانال NOVA", color = Color(0xFFD9F2EF), fontSize = 11.sp)
+                Text(when (chat.type) { "direct" -> "گفت‌وگوی خصوصی"; "group" -> "گروه NOVA"; "saved" -> "فضای شخصی تو"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
             }
             if (chat.type == "direct") {
                 IconButton(onClick = { onStartCall("audio") }) { Icon(Icons.Filled.Call, "تماس صوتی", tint = White) }
