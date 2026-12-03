@@ -753,6 +753,9 @@ private fun avatarColor(seed: String): Color {
 
 @Composable
 private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onStartCall: (String) -> Unit, onSend: () -> Unit, onRefresh: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mediaNotice by remember { mutableStateOf("") }
     var showChatMenu by remember { mutableStateOf(false) }
     var messageMenuId by remember { mutableStateOf<Long?>(null) }
     suspend fun deleteMessage(messageId: Long, scopeName: String) {
@@ -771,9 +774,6 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
         }
     }
 
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var mediaNotice by remember { mutableStateOf("") }
     var sendingMedia by remember { mutableStateOf(false) }
     var showEmoji by remember { mutableStateOf(false) }
     var showStickerPack by remember { mutableStateOf(false) }
