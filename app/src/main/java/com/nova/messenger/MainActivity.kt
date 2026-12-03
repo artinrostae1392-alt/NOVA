@@ -858,7 +858,7 @@ private fun NewMessageScreen(
 @Composable
 private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        NovaAvatar(chat.avatarMediaId, token, chat.name, 54.dp)}
+        NovaAvatar(chat.avatarMediaId, token, chat.name, 54.dp)
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
