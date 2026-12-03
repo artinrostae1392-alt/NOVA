@@ -131,7 +131,7 @@ private suspend fun uploadNovaAvatar(context: Context, uri: Uri, chat: NovaChat,
     val body = JSONObject().put("targetType", chat.type + "_avatar").put("targetId", chat.id)
         .put("recipient", "").put("name", "profile-image").put("mime", mime)
         .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
-    return novaRequest("/api/media", "POST", body, token)
+    return JSONObject(novaRequest("/api/media", "POST", body, token)).optString("mediaId")
 }
 
 private suspend fun uploadNovaMedia(context: Context, uri: Uri, chat: NovaChat, token: String, asSticker: Boolean = false): String {
@@ -475,7 +475,7 @@ private fun NovaRoot() {
         } else if (callTarget != null) {
             CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), isIncoming = isIncomingCall, onBack = { callTarget = null; isIncomingCall = false }, onNotice = { notice = it })
         } else if (showNewMessage) {
-            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), english = language == "en", onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat ->
+            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), english = language == "en", featureFlags = featureFlags, onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat ->
                 showNewMessage = false
                 val forwarded = forwardMessage
                 forwardMessage = null
@@ -504,7 +504,7 @@ private fun NovaRoot() {
         } else if (active != null) {
             ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy, english = language == "en",
                 onBack = { active = null; loadHome() },
-                onAvatarChanged = { loadHome() },
+                onAvatarChanged = { mediaId -> active = active?.copy(avatarMediaId = mediaId); loadHome() },
                 featureFlags = featureFlags,
                 onStartCall = { mode ->
                     val key = if (mode == "video") "video_calls" else "audio_calls"
@@ -763,6 +763,7 @@ private fun NewMessageScreen(
     chats: List<NovaChat>,
     token: String,
     english: Boolean,
+    featureFlags: JSONObject,
     onBack: () -> Unit,
     onCreateGroup: () -> Unit,
     onCreateChannel: () -> Unit,
@@ -804,13 +805,13 @@ private fun NewMessageScreen(
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
             Column {
-                Row(Modifier.fillMaxWidth().clickable(onClick = onCreateGroup).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (featureFlags.optBoolean("groups", true)) Row(Modifier.fillMaxWidth().clickable(onClick = onCreateGroup).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).background(Color(0xFFE5F3FF), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.GroupAdd, null, tint = Color(0xFF168FE5), modifier = Modifier.size(24.dp)) }
                     Spacer(Modifier.width(14.dp))
                     Text(if (english) "New group" else "گروه جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
-                HorizontalDivider(color = Color(0xFFF0F1F5), modifier = Modifier.padding(start = 72.dp))
-                Row(Modifier.fillMaxWidth().clickable(onClick = onCreateChannel).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (featureFlags.optBoolean("groups", true) && featureFlags.optBoolean("channels", true)) HorizontalDivider(color = Color(0xFFF0F1F5), modifier = Modifier.padding(start = 72.dp))
+                if (featureFlags.optBoolean("channels", true)) Row(Modifier.fillMaxWidth().clickable(onClick = onCreateChannel).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).background(Color(0xFFE8F8EE), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Campaign, null, tint = Color(0xFF28B85A), modifier = Modifier.size(24.dp)) }
                     Spacer(Modifier.width(14.dp))
                     Text(if (english) "New channel" else "کانال جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -879,7 +880,7 @@ private fun avatarColor(seed: String): Color {
 }
 
 @Composable
-private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, onAvatarChanged: () -> Unit, featureFlags: JSONObject, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
+private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, onAvatarChanged: (String) -> Unit, featureFlags: JSONObject, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mediaNotice by remember { mutableStateOf("") }
@@ -1010,7 +1011,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
         if (uri != null) {
             sendingMedia = true
             scope.launch {
-                try { uploadNovaAvatar(context, uri, chat, token); mediaNotice = "تصویر پروفایل به‌روزرسانی شد"; onAvatarChanged() }
+                try { val mediaId = uploadNovaAvatar(context, uri, chat, token); mediaNotice = "تصویر پروفایل به‌روزرسانی شد"; onAvatarChanged(mediaId) }
                 catch (e: Exception) { mediaNotice = e.message ?: "تغییر تصویر پروفایل ناموفق بود" }
                 sendingMedia = false
             }
@@ -1032,7 +1033,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     Column(Modifier.fillMaxSize().background(Color(0xFFE7EBF0))) {
         Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
-            Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) { Text(chat.name.take(1).uppercase(), color = White, fontWeight = FontWeight.Bold) }
+            NovaAvatar(chat.avatarMediaId, token, chat.name, 42.dp, Color.White.copy(alpha = 0.2f))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).clickable(enabled = chat.type == "direct") { showProfile = true }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1071,7 +1072,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
-                    Surface(color = if (mine) Color(0xFFDCEFD7) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp)) {
+                    Surface(color = if (mine) Color(0xFFDCEFD7) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp).animateContentSize()) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                             if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
