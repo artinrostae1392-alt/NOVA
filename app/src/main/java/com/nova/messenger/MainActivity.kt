@@ -660,7 +660,9 @@ private fun NovaRoot() {
 }
 
 @Composable
-private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, onSubmit: () -> Unit) {
+private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, serverUrl: String, onSaveServerUrl: (String) -> Unit, english: Boolean, onSubmit: () -> Unit) {
+    var showServerDialog by remember { mutableStateOf(false) }
+    var editedServerUrl by remember(serverUrl) { mutableStateOf(serverUrl) }
     Box(Modifier.fillMaxSize().background(Canvas).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(86.dp).background(Teal, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
@@ -668,27 +670,42 @@ private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayNa
             }
             Spacer(Modifier.height(18.dp))
             Text("NOVA", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Ink, letterSpacing = 2.sp)
-            Text("ارتباط ساده‌تر، گفت‌وگوی بهتر", color = Muted, fontSize = 14.sp)
-            Spacer(Modifier.height(30.dp))
+            Text(if (english) "Simple connection, better conversations" else "ارتباط ساده‌تر، گفت‌وگوی بهتر", color = Muted, fontSize = 14.sp)
+            TextButton(onClick = { showServerDialog = true }) { Text(if (english) "Server address" else "تنظیم نشانی سرور", fontSize = 11.sp) }
+            Spacer(Modifier.height(20.dp))
             Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = White)) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Text(if (register) "ساخت حساب جدید" else "خوش برگشتی", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text("اتصال سرور از برنامه NOVA Server دریافت می‌شود.", color = Muted, fontSize = 11.sp)
-                    OutlinedTextField(username, onUsername, Modifier.fillMaxWidth(), label = { Text("نام کاربری") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                    Text(if (register) { if (english) "Create account" else "ساخت حساب جدید" } else { if (english) "Welcome back" else "خوش برگشتی" }, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(if (english) "The server address is configured by the host." else "نشانی سرور را میزبان در اختیار کاربران می‌گذارد.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(username, onUsername, Modifier.fillMaxWidth(), label = { Text(if (english) "Username" else "نام کاربری") }, singleLine = true, shape = RoundedCornerShape(14.dp))
                     if (register) {
-                        OutlinedTextField(displayName, onDisplayName, Modifier.fillMaxWidth(), label = { Text("اسم نمایشی شما") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                        OutlinedTextField(phoneNumber, onPhoneNumber, Modifier.fillMaxWidth(), label = { Text("شماره تلفن (اختیاری)") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                        OutlinedTextField(displayName, onDisplayName, Modifier.fillMaxWidth(), label = { Text(if (english) "Display name" else "اسم نمایشی شما") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                        OutlinedTextField(phoneNumber, onPhoneNumber, Modifier.fillMaxWidth(), label = { Text(if (english) "Phone (optional)" else "شماره تلفن (اختیاری)") }, singleLine = true, shape = RoundedCornerShape(14.dp))
                     }
-                    OutlinedTextField(password, onPassword, Modifier.fillMaxWidth(), label = { Text("گذرواژه") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
-                    if (register) Text("نام کاربری: ۳ تا ۲۰ حرف انگلیسی، عدد یا زیرخط. گذرواژه حداقل ۸ نویسه.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(password, onPassword, Modifier.fillMaxWidth(), label = { Text(if (english) "Password" else "گذرواژه") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp))
+                    if (register) Text(if (english) "Username: 3–20 letters, numbers or underscores. Password: at least 8 characters." else "نام کاربری: ۳ تا ۲۰ حرف انگلیسی، عدد یا زیرخط. گذرواژه حداقل ۸ نویسه.", color = Muted, fontSize = 11.sp)
                     if (notice.isNotBlank()) Text(notice, color = Color(0xFFB54747), fontSize = 12.sp)
-                    Button(onClick = onSubmit, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp)) { Text(if (busy) "لطفاً صبر کن…" else if (register) "ساخت حساب" else "ورود به NOVA") }
-                    TextButton(onClick = { onRegister(!register) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (register) "حساب داری؟ وارد شو" else "حساب نداری؟ ثبت‌نام کن") }
+                    Button(onClick = onSubmit, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp)) { Text(if (busy) { if (english) "Please wait…" else "لطفاً صبر کن…" } else if (register) { if (english) "Create account" else "ساخت حساب" } else { if (english) "Sign in to NOVA" else "ورود به NOVA" }) }
+                    TextButton(onClick = { onRegister(!register) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (register) { if (english) "Already have an account? Sign in" else "حساب داری؟ وارد شو" } else { if (english) "New to NOVA? Sign up" else "حساب نداری؟ ثبت‌نام کن" }) }
                 }
             }
             Spacer(Modifier.height(18.dp))
-            Text("برای ورود، NOVA Server باید در دسترس باشد.", color = Muted, fontSize = 11.sp)
+            Text(if (english) "NOVA Server must be online to sign in." else "برای ورود، NOVA Server باید در دسترس باشد.", color = Muted, fontSize = 11.sp)
         }
+    }
+    if (showServerDialog) {
+        AlertDialog(
+            onDismissRequest = { showServerDialog = false },
+            title = { Text(if (english) "Server address" else "نشانی سرور") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(editedServerUrl, { editedServerUrl = it }, Modifier.fillMaxWidth(), label = { Text("http://IP:8787") }, singleLine = true)
+                    Text(if (english) "Only change this if the host gave you a different address." else "فقط وقتی این مقدار را تغییر بده که میزبان، نشانی دیگری به تو داده باشد.", color = Muted, fontSize = 11.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { onSaveServerUrl(editedServerUrl); showServerDialog = false }) { Text(if (english) "Save" else "ذخیره") } },
+            dismissButton = { TextButton(onClick = { showServerDialog = false }) { Text(if (english) "Cancel" else "انصراف") } }
+        )
     }
 }
 
