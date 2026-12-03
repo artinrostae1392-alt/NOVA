@@ -1520,35 +1520,38 @@ private fun EmptyState(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, dark: Boolean, onDark: (Boolean) -> Unit, onSaveProfile: (String, String) -> Unit, busy: Boolean, serverUrl: String, onSaveServerUrl: (String) -> Unit, onLogout: () -> Unit) {
+private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, bio: String, dark: Boolean, language: String, onLanguage: (String) -> Unit, onDark: (Boolean) -> Unit, onSaveProfile: (String, String, String) -> Unit, busy: Boolean, serverUrl: String, onSaveServerUrl: (String) -> Unit, onLogout: () -> Unit) {
+    val english = language == "en"
     var editedName by remember(displayName) { mutableStateOf(displayName) }
     var editedPhone by remember(phoneNumber) { mutableStateOf(phoneNumber) }
+    var editedBio by remember(bio) { mutableStateOf(bio) }
     var editedServerUrl by remember(serverUrl) { mutableStateOf(serverUrl) }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("تنظیمات و حساب کاربری", fontSize = 24.sp, color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (english) "Settings and account" else "تنظیمات و حساب کاربری", fontSize = 24.sp, color = Ink, fontWeight = FontWeight.Bold)
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(56.dp).background(Teal, CircleShape), contentAlignment = Alignment.Center) { Text(editedName.ifBlank { username }.take(1).uppercase(), color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.width(13.dp))
-                    Column { Text(editedName.ifBlank { "نام نمایشی" }, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text("شناسه حساب: @" + username, color = Muted, fontSize = 12.sp) }
+                    Column { Text(editedName.ifBlank { "نام نمایشی" }, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text((if (english) "Username: @" else "شناسه حساب: @") + username, color = Muted, fontSize = 12.sp) }
                 }
                 HorizontalDivider()
-                Text("پروفایل", color = Ink, fontWeight = FontWeight.Bold)
-                OutlinedTextField(editedName, { editedName = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("اسم نمایشی") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(editedPhone, { editedPhone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("شماره تلفن (اختیاری)") }, placeholder = { Text("+98912...") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                Text("شماره تلفن فقط در حساب خودت نمایش داده می‌شود و برای دیگر کاربران عمومی نیست.", color = Muted, fontSize = 11.sp)
-                Button(onClick = { onSaveProfile(editedName.trim(), editedPhone.trim()) }, enabled = !busy && editedName.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
-                    Icon(Icons.Filled.Save, null); Spacer(Modifier.width(7.dp)); Text(if (busy) "در حال ذخیره…" else "ذخیره تغییرات")
+                Text(if (english) "Profile" else "پروفایل", color = Ink, fontWeight = FontWeight.Bold)
+                OutlinedTextField(editedName, { editedName = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(if (english) "Display name" else "اسم نمایشی") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                OutlinedTextField(editedBio, { editedBio = it.take(160) }, Modifier.fillMaxWidth(), label = { Text(if (english) "Bio" else "بیوگرافی") }, placeholder = { Text(if (english) "A little about you…" else "چند کلمه درباره خودت…") }, minLines = 2, maxLines = 3, shape = RoundedCornerShape(14.dp))
+                OutlinedTextField(editedPhone, { editedPhone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text(if (english) "Phone (optional)" else "شماره تلفن (اختیاری)") }, placeholder = { Text("+98912...") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                Text(if (english) "Your phone number is not public." else "شماره تلفن فقط در حساب خودت نمایش داده می‌شود و برای دیگر کاربران عمومی نیست.", color = Muted, fontSize = 11.sp)
+                Button(onClick = { onSaveProfile(editedName.trim(), editedPhone.trim(), editedBio.trim()) }, enabled = !busy && editedName.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                    Icon(Icons.Filled.Save, null); Spacer(Modifier.width(7.dp)); Text(if (busy) { if (english) "Saving…" else "در حال ذخیره…" } else { if (english) "Save changes" else "ذخیره تغییرات" })
                 }
             }
         }
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("اتصال به سرور", color = Ink, fontWeight = FontWeight.Bold)
+                Text(if (english) "Server connection" else "اتصال به سرور", color = Ink, fontWeight = FontWeight.Bold)
                 OutlinedTextField(editedServerUrl, { editedServerUrl = it }, Modifier.fillMaxWidth(), label = { Text("نشانی سرور NOVA") }, placeholder = { Text("http://192.168.1.10:8787") }, singleLine = true)
-                Text("برای سروری که روی گوشی دیگری اجرا می‌شود، IP همان گوشی و درگاه 8787 را وارد کن.", color = Muted, fontSize = 11.sp)
-                OutlinedButton(onClick = { onSaveServerUrl(editedServerUrl) }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره نشانی سرور") }
+                Text(if (english) "Enter the host phone's IP address and port 8787." else "برای سروری که روی گوشی دیگری اجرا می‌شود، IP همان گوشی و درگاه 8787 را وارد کن.", color = Muted, fontSize = 11.sp)
+                OutlinedButton(onClick = { onSaveServerUrl(editedServerUrl) }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Save server address" else "ذخیره نشانی سرور") }
             }
         }
         val callPrefs = LocalContext.current.getSharedPreferences("nova_session", Context.MODE_PRIVATE)
@@ -1579,11 +1582,20 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.DarkMode, null, tint = Teal)
                 Spacer(Modifier.width(12.dp))
-                Text("حالت تاریک", Modifier.weight(1f), color = Ink)
+                Text(if (english) "Dark mode" else "حالت تاریک", Modifier.weight(1f), color = Ink)
                 Switch(dark, onDark)
             }
         }
-        OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب") }
-        Text("NOVA Messenger · نسخه 1.0.8", color = Muted, fontSize = 11.sp)
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (english) "Language" else "زبان برنامه", color = Ink, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !english, onClick = { onLanguage("fa") }, label = { Text("فارسی") })
+                    FilterChip(selected = english, onClick = { onLanguage("en") }, label = { Text("English") })
+                }
+            }
+        }
+        OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text(if (english) "Log out" else "خروج از حساب") }
+        Text("NOVA Messenger · نسخه 1.1.2", color = Muted, fontSize = 11.sp)
     }
 }
