@@ -1164,6 +1164,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (profileLoading) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Teal)
                     Text("@" + chat.id, color = Muted)
+                    val bioText = profileData?.optString("bio").orEmpty()
+                    if (bioText.isNotBlank()) Text(bioText, color = Ink, fontSize = 14.sp)
                     if (profileData?.optBoolean("owner") == true) Text("مدیر رسمی NOVA", color = Color(0xFF2795E9), fontWeight = FontWeight.SemiBold)
                     val tags = profileData?.optJSONArray("tags")
                     if (tags != null && tags.length() > 0) {
