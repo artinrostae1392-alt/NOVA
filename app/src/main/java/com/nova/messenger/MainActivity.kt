@@ -107,9 +107,7 @@ private data class NovaMessage(val id: Long, val sender: String, val text: Strin
 
 private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
     if (asSticker && !mime.startsWith("image/")) throw IllegalStateException("استیکر باید تصویر باشد.")
-    if (!(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))) {
-        throw IllegalStateException("فقط عکس، ویدئو و فایل صوتی پشتیبانی می‌شود.")
-    }
+    if (mime.isBlank()) throw IllegalStateException("نوع فایل مشخص نیست")
     if (bytes.isEmpty() || bytes.size > 10 * 1024 * 1024) throw IllegalStateException("حجم فایل باید کمتر از ۱۰ مگابایت باشد.")
     val body = JSONObject()
         .put("targetType", chat.type)
@@ -227,6 +225,9 @@ private suspend fun openNovaMedia(context: Context, mediaId: String, token: Stri
                 mime == "audio/mp4" -> "m4a"
                 mime == "audio/mpeg" -> "mp3"
                 mime == "audio/ogg" -> "ogg"
+                mime == "application/pdf" -> "pdf"
+                mime == "application/zip" -> "zip"
+                mime == "text/plain" -> "txt"
                 else -> "bin"
             }
             val file = File(context.cacheDir, "nova_media_" + mediaId + "." + ext)
@@ -994,6 +995,16 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             recorder = null
         }
     }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            sendingMedia = true
+            scope.launch {
+                try { uploadNovaMedia(context, uri, chat, token); mediaNotice = "فایل ارسال شد"; onRefresh() }
+                catch (e: Exception) { mediaNotice = e.message ?: "ارسال فایل ناموفق بود" }
+                sendingMedia = false
+            }
+        }
+    }
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             sendingMedia = true
@@ -1189,7 +1200,10 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (featureFlags.optBoolean("photo_sharing", true)) IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
-                if (featureFlags.optBoolean("file_sharing", true)) IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
+                if (featureFlags.optBoolean("file_sharing", true)) {
+                    IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
+                    IconButton(onClick = { filePicker.launch("*/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.AttachFile, "ارسال فایل", tint = Teal) }
+                }
                 if (featureFlags.optBoolean("voice_messages", true)) IconButton(onClick = { mediaPicker.launch("audio/*") }, enabled = !sendingMedia && !recording) { Icon(Icons.Filled.AudioFile, "انتخاب فایل صوتی", tint = Teal) }
                 if (featureFlags.optBoolean("voice_messages", true)) IconButton(onClick = {
                     if (recording) finishVoiceRecording()
