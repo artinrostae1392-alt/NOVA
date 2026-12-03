@@ -101,7 +101,7 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 }
 
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false)
-private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false)
+private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false)
 
 private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
     if (asSticker && !mime.startsWith("image/")) throw IllegalStateException("استیکر باید تصویر باشد.")
@@ -300,14 +300,14 @@ private fun NovaRoot() {
                     else -> "/api/messages?with=" + chat.id
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
-                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName"), o.optBoolean("verified")) }.reversed()
+                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName"), o.optBoolean("verified"), o.optBoolean("owner")) }.reversed()
                 val cacheKey = "cache_messages_" + chat.type + "_" + chat.id
-                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName).put("verified",it.verified) }).toString()).apply()
+                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName).put("verified",it.verified).put("owner",it.owner) }).toString()).apply()
                 serverOnline = true
             } catch (e: Exception) {
                 serverOnline = false
                 val cached = prefs.getString("cache_messages_" + chat.type + "_" + chat.id, "[]") ?: "[]"
-                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName"),o.optBoolean("verified")) } }
+                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName"),o.optBoolean("verified"),o.optBoolean("owner")) } }
                 catch (_: Exception) { messages = emptyList() }
                 notice = "سرورهای برنامه خاموش است؛ پیام‌های ذخیره‌شده نمایش داده می‌شوند."
             }
@@ -1016,6 +1016,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
                                 Text(if (msg.sender == "official_support") "پشتیبانی رسمی" else msg.senderName.ifBlank { msg.sender }, color = if (msg.sender == "official_support") Color(0xFF2478D4) else Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                if (msg.owner) Surface(color = Color(0xFFE9E4FF), shape = RoundedCornerShape(5.dp)) { Text("OWNER", color = Color(0xFF6549B8), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) }
                             }
                             if (stickerId != null) {
                                 NovaSticker(stickerId, token)
