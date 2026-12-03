@@ -20,6 +20,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -100,7 +102,7 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
     } finally { connection.disconnect() }
 }
 
-private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false)
+private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false, val avatarMediaId: String = "")
 private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false)
 
 private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
@@ -116,6 +118,18 @@ private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String
         .put("name", name.take(80))
         .put("mime", mime)
         .put("asSticker", asSticker)
+        .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+    return novaRequest("/api/media", "POST", body, token)
+}
+
+private suspend fun uploadNovaAvatar(context: Context, uri: Uri, chat: NovaChat, token: String): String {
+    if (chat.type != "group" && chat.type != "channel") throw IllegalStateException("تصویر فقط برای گروه یا کانال قابل تنظیم است")
+    val mime = context.contentResolver.getType(uri) ?: ""
+    if (!mime.startsWith("image/")) throw IllegalStateException("تصویر پروفایل باید عکس باشد")
+    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf() }
+    if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024) throw IllegalStateException("حجم تصویر باید کمتر از ۵ مگابایت باشد")
+    val body = JSONObject().put("targetType", chat.type + "_avatar").put("targetId", chat.id)
+        .put("recipient", "").put("name", "profile-image").put("mime", mime)
         .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
     return novaRequest("/api/media", "POST", body, token)
 }
@@ -153,6 +167,32 @@ private fun NovaSticker(mediaId: String, token: String) {
         Image(bitmap = bitmap!!, contentDescription = "استیکر", modifier = Modifier.widthIn(max = 220.dp).heightIn(max = 220.dp), contentScale = ContentScale.Fit)
     } else {
         Text(if (failed) "استیکر در دسترس نیست" else "در حال بارگذاری استیکر…", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun NovaAvatar(mediaId: String, token: String, name: String, size: androidx.compose.ui.unit.Dp, background: Color = avatarColor(name)) {
+    var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(mediaId, token) {
+        bitmap = null
+        if (mediaId.isNotBlank() && mediaId != "0") {
+            try {
+                bitmap = withContext(Dispatchers.IO) {
+                    val connection = URL(NOVA_API + "/api/media/" + mediaId).openConnection() as HttpURLConnection
+                    try {
+                        connection.setRequestProperty("Authorization", "Bearer " + token)
+                        connection.connectTimeout = 7000
+                        connection.readTimeout = 12000
+                        if (connection.responseCode !in 200..299) throw IllegalStateException("Avatar unavailable")
+                        connection.inputStream.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+                    } finally { connection.disconnect() }
+                }
+            } catch (_: Exception) { bitmap = null }
+        }
+    }
+    if (bitmap != null) Image(bitmap = bitmap!!, contentDescription = name, modifier = Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+    else Box(Modifier.size(size).background(background, CircleShape), contentAlignment = Alignment.Center) {
+        Text(name.take(1).uppercase(), color = White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.4f).sp)
     }
 }
 
@@ -269,10 +309,10 @@ private fun NovaRoot() {
                 chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support", verified = true), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                 prefs.edit().putString("cache_chats", direct.toString()).apply()
                 val ga = JSONArray(novaRequest("/api/groups", token = auth))
-                groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members")) }
+                groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
                 prefs.edit().putString("cache_groups", ga.toString()).apply()
                 val ca = JSONArray(novaRequest("/api/channels", token = auth))
-                channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members")) }
+                channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
                 prefs.edit().putString("cache_channels", ca.toString()).apply()
                 notice = ""
             } catch (_: Exception) {
@@ -282,9 +322,9 @@ private fun NovaRoot() {
                     chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage"), verified = o.optBoolean("verified")) }
                     chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support"), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
-                    groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members")) }
+                    groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
                     val ch = JSONArray(prefs.getString("cache_channels", "[]"))
-                    channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members")) }
+                    channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
                 } catch (_: Exception) { }
             } finally { syncing = false }
         }
@@ -464,6 +504,7 @@ private fun NovaRoot() {
         } else if (active != null) {
             ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy, english = language == "en",
                 onBack = { active = null; loadHome() },
+                onAvatarChanged = { loadHome() },
                 featureFlags = featureFlags,
                 onStartCall = { mode ->
                     val key = if (mode == "video") "video_calls" else "audio_calls"
@@ -535,7 +576,7 @@ private fun NovaRoot() {
                         } else {
                             LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
                                 items(shown) { chat ->
-                                    ChatRowItem(chat, scheme.surface, scheme.onSurface) {
+                                    ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty()) {
                                         active = chat
                                         notice = ""
                                     }
@@ -814,11 +855,9 @@ private fun NewMessageScreen(
 }
 
 @Composable
-private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(54.dp).background(avatarColor(chat.name), CircleShape), contentAlignment = Alignment.Center) {
-            Text(chat.name.take(1).uppercase(), color = White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-        }
+private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        NovaAvatar(chat.avatarMediaId, token, chat.name, 54.dp)}
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -840,7 +879,7 @@ private fun avatarColor(seed: String): Color {
 }
 
 @Composable
-private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, featureFlags: JSONObject, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
+private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, onAvatarChanged: () -> Unit, featureFlags: JSONObject, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mediaNotice by remember { mutableStateOf("") }
@@ -967,6 +1006,16 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
         }
     }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            sendingMedia = true
+            scope.launch {
+                try { uploadNovaAvatar(context, uri, chat, token); mediaNotice = "تصویر پروفایل به‌روزرسانی شد"; onAvatarChanged() }
+                catch (e: Exception) { mediaNotice = e.message ?: "تغییر تصویر پروفایل ناموفق بود" }
+                sendingMedia = false
+            }
+        }
+    }
     val stickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             sendingMedia = true
@@ -1006,6 +1055,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                         DropdownMenuItem(text = { Text(if (english) "Delete chat for me" else "حذف گفتگو برای من") }, onClick = { showChatMenu = false; pendingChatDelete = "direct_me"; confirmChatDelete = true })
                         DropdownMenuItem(text = { Text(if (english) "Delete for both sides" else "حذف گفتگو برای هر دو طرف", color = Color(0xFFB54747)) }, onClick = { showChatMenu = false; pendingChatDelete = "direct_all"; confirmChatDelete = true })
                     } else if (chat.type != "saved" && chat.type != "support") {
+                        DropdownMenuItem(text = { Text(if (chat.type == "group") "تغییر تصویر گروه" else "تغییر تصویر کانال") }, onClick = { showChatMenu = false; avatarPicker.launch("image/*") })
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
                             showChatMenu = false
                             pendingChatDelete = if (chat.type == "group") "group" else "channel"
