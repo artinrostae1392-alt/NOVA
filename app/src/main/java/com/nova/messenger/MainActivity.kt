@@ -237,6 +237,7 @@ private fun NovaRoot() {
     var incomingCallClient by remember { mutableStateOf<CallSignalingClient?>(null) }
     var messages by remember { mutableStateOf(listOf<NovaMessage>()) }
     var draft by remember { mutableStateOf("") }
+    var forwardMessage by remember { mutableStateOf<NovaMessage?>(null) }
     var dialog by remember { mutableStateOf("") }
     var dialogName by remember { mutableStateOf("") }
     var dialogDescription by remember { mutableStateOf("") }
@@ -423,14 +424,39 @@ private fun NovaRoot() {
         } else if (callTarget != null) {
             CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), isIncoming = isIncomingCall, onBack = { callTarget = null; isIncomingCall = false }, onNotice = { notice = it })
         } else if (showNewMessage) {
-            NewMessageScreen(chats = chats, onBack = { showNewMessage = false }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat -> showNewMessage = false; active = chat; notice = "" })
+            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat ->
+                showNewMessage = false
+                val forwarded = forwardMessage
+                forwardMessage = null
+                if (forwarded != null) {
+                    if (chat.type == "support" || chat.type == "saved" || forwarded.text.startsWith("[[media:") || forwarded.text.startsWith("[[sticker:")) {
+                        notice = "فوروارد این نوع پیام در این نسخه پشتیبانی نمی‌شود"
+                    } else {
+                        scope.launch {
+                            try {
+                                val forwardedText = "[[forwarded:" + forwarded.sender + "]]\\n" + forwarded.text
+                                val route = when (chat.type) {
+                                    "group" -> "/api/groups/" + chat.id + "/messages"
+                                    "channel" -> "/api/channels/" + chat.id + "/posts"
+                                    else -> "/api/messages"
+                                }
+                                val body = if (chat.type == "direct") JSONObject().put("to", chat.id).put("text", forwardedText) else JSONObject().put("text", forwardedText)
+                                novaRequest(route, "POST", body, token)
+                                notice = "پیام فوروارد شد"
+                                active = chat
+                                loadMessages(chat)
+                            } catch (e: Exception) { notice = e.message ?: "فوروارد پیام ناموفق بود" }
+                        }
+                    }
+                } else { active = chat; notice = "" }
+            })
         } else if (active != null) {
             ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy,
                 onBack = { active = null; loadHome() },
                 onStartCall = { mode -> callMode = mode; callTarget = active },
-                onSend = {
+                onSend = { outgoingText ->
                     val chat = active!!
-                    val text = draft.trim()
+                    val text = outgoingText.trim()
                     if (text.isNotEmpty()) {
                         busy = true
                         scope.launch {
@@ -449,7 +475,7 @@ private fun NovaRoot() {
                             busy = false
                         }
                     }
-                }, onRefresh = { loadMessages(active!!) })
+                }, onRefresh = { loadMessages(active!!) }, onForward = { msg -> forwardMessage = msg; showNewMessage = true })
             LaunchedEffect(active?.id, active?.type) { active?.let { loadMessages(it) } }
         } else {
             Scaffold(
@@ -756,7 +782,7 @@ private fun avatarColor(seed: String): Color {
 }
 
 @Composable
-private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onStartCall: (String) -> Unit, onSend: () -> Unit, onRefresh: () -> Unit) {
+private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mediaNotice by remember { mutableStateOf("") }
@@ -764,6 +790,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var confirmChatDelete by remember { mutableStateOf(false) }
     var pendingChatDelete by remember { mutableStateOf("") }
     var messageMenuId by remember { mutableStateOf<Long?>(null) }
+    var replyTarget by remember { mutableStateOf<NovaMessage?>(null) }
     suspend fun deleteMessage(messageId: Long, scopeName: String) {
         try {
             val route = when (chat.type) {
@@ -948,7 +975,21 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                     Spacer(Modifier.width(5.dp))
                                     Text("پیوست رسانه · برای بازکردن بزن", color = Teal, fontSize = 12.sp)
                                 }
-                            } else Text(msg.text, color = Ink, fontSize = 14.sp)
+                            } else {
+                                val forwardedMatch = Regex("^\\[\\[forwarded:([^]]+)]]\\n([\\s\\S]*)$").find(msg.text)
+                                val messageBody = forwardedMatch?.groupValues?.getOrNull(2) ?: msg.text
+                                if (forwardedMatch != null) Text("فورواردشده از " + forwardedMatch.groupValues[1], color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                val replyMatch = Regex("^\\[\\[reply:([^]]+)]]\\n([\\s\\S]*?)\\n\\[\\[/reply]]\\n([\\s\\S]*)$").find(messageBody)
+                                if (replyMatch != null) {
+                                    Surface(color = Color(0xFFEAF2EF), shape = RoundedCornerShape(8.dp)) {
+                                        Column(Modifier.fillMaxWidth().padding(7.dp)) {
+                                            Text("پاسخ به " + replyMatch.groupValues[1], color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(replyMatch.groupValues[2].take(140), color = Muted, fontSize = 11.sp, maxLines = 2)
+                                        }
+                                    }
+                                    Text(replyMatch.groupValues[3], color = Ink, fontSize = 14.sp)
+                                } else Text(messageBody, color = Ink, fontSize = 14.sp)
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(if (msg.time > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else "", color = Muted, fontSize = 9.sp)
                                 Box {
@@ -959,6 +1000,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                         } else if (chat.type == "saved") {
                                             DropdownMenuItem(text = { Text("حذف از ذخیره‌شده‌ها") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
                                         } else {
+                                            DropdownMenuItem(text = { Text("پاسخ") }, onClick = { replyTarget = msg; messageMenuId = null })
+                                            DropdownMenuItem(text = { Text("فوروارد") }, onClick = { messageMenuId = null; onForward(msg) })
                                             DropdownMenuItem(text = { Text("ذخیره پیام") }, onClick = { scope.launch { saveMessage(msg) } })
                                             DropdownMenuItem(text = { Text("حذف برای من") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
                                             if (mine) DropdownMenuItem(text = { Text("حذف برای همه") }, onClick = { scope.launch { deleteMessage(msg.id, "everyone") } })
@@ -1010,6 +1053,15 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
         }
         if (chat.type != "saved" && chat.type != "support") Column(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).imePadding().padding(horizontal = 9.dp, vertical = 7.dp)) {
+            if (replyTarget != null) {
+                Row(Modifier.fillMaxWidth().background(Color(0xFFEAF2EF), RoundedCornerShape(10.dp)).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("پاسخ به " + replyTarget!!.senderName.ifBlank { replyTarget!!.sender }, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(replyTarget!!.text.take(100), color = Muted, fontSize = 10.sp, maxLines = 1)
+                    }
+                    IconButton(onClick = { replyTarget = null }) { Icon(Icons.Filled.Close, "لغو پاسخ", tint = Muted) }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
                 IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
@@ -1024,7 +1076,15 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
                 OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text("پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
                 Spacer(Modifier.width(7.dp))
-                FloatingActionButton(onClick = onSend, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
+                FloatingActionButton(onClick = {
+                    val content = draft.trim()
+                    if (content.isNotEmpty()) {
+                        val target = replyTarget
+                        val outgoing = if (target != null) "[[reply:" + target.senderName.ifBlank { target.sender } + "]]\\n" + target.text.take(300) + "\\n[[/reply]]\\n" + content else content
+                        onSend(outgoing)
+                        replyTarget = null
+                    }
+                }, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
         }
