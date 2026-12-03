@@ -760,6 +760,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     val scope = rememberCoroutineScope()
     var mediaNotice by remember { mutableStateOf("") }
     var showChatMenu by remember { mutableStateOf(false) }
+    var confirmChatDelete by remember { mutableStateOf(false) }
+    var pendingChatDelete by remember { mutableStateOf("") }
     var messageMenuId by remember { mutableStateOf<Long?>(null) }
     suspend fun deleteMessage(messageId: Long, scopeName: String) {
         try {
@@ -898,37 +900,13 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Filled.MoreVert, null, tint = White) }
                 DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
                     if (chat.type == "direct") {
-                        DropdownMenuItem(text = { Text("حذف گفتگو برای من") }, onClick = {
-                            showChatMenu = false
-                            scope.launch {
-                                try {
-                                    novaRequest("/api/chats/" + chat.id + "/hide", "POST", JSONObject(), token)
-                                    mediaNotice = "گفتگو از فهرست تو حذف شد"
-                                    onBack()
-                                } catch (e: Exception) { mediaNotice = e.message ?: "حذف گفتگو انجام نشد" }
-                            }
-                        })
-                        DropdownMenuItem(text = { Text("حذف گفتگو برای هر دو طرف", color = Color(0xFFB54747)) }, onClick = {
-                            showChatMenu = false
-                            scope.launch {
-                                try {
-                                    novaRequest("/api/chats/" + chat.id, "DELETE", token = token)
-                                    mediaNotice = "گفتگو برای هر دو طرف حذف شد"
-                                    onBack()
-                                } catch (e: Exception) { mediaNotice = e.message ?: "حذف دوطرفه انجام نشد" }
-                            }
-                        })
+                        DropdownMenuItem(text = { Text("حذف گفتگو برای من") }, onClick = { showChatMenu = false; pendingChatDelete = "direct_me"; confirmChatDelete = true })
+                        DropdownMenuItem(text = { Text("حذف گفتگو برای هر دو طرف", color = Color(0xFFB54747)) }, onClick = { showChatMenu = false; pendingChatDelete = "direct_all"; confirmChatDelete = true })
                     } else if (chat.type != "saved") {
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
                             showChatMenu = false
-                            scope.launch {
-                                try {
-                                    if (chat.type == "group") novaRequest("/api/groups/" + chat.id, "DELETE", token = token)
-                                    else novaRequest("/api/channels/" + chat.id, "DELETE", token = token)
-                                    mediaNotice = if (chat.type == "group") "گروه حذف شد" else "کانال حذف شد"
-                                    onBack()
-                                } catch (e: Exception) { mediaNotice = e.message ?: "عملیات حذف انجام نشد" }
-                            }
+                            pendingChatDelete = if (chat.type == "group") "group" else "channel"
+                            confirmChatDelete = true
                         })
                     }
                 }
@@ -1042,6 +1020,41 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
         }
+    }
+    if (confirmChatDelete) {
+        val destructive = pendingChatDelete == "direct_all" || pendingChatDelete == "group" || pendingChatDelete == "channel"
+        AlertDialog(
+            onDismissRequest = { confirmChatDelete = false; pendingChatDelete = "" },
+            title = { Text(when (pendingChatDelete) { "direct_me" -> "حذف گفتگو"; "direct_all" -> "حذف دوطرفه گفتگو"; "group" -> "حذف گروه"; else -> "حذف کانال" }) },
+            text = { Text(when (pendingChatDelete) {
+                "direct_me" -> "گفتگو فقط از فهرست و تاریخچه تو پنهان می‌شود؛ طرف مقابل همچنان پیام‌های قبلی را دارد."
+                "direct_all" -> "تمام پیام‌های این گفتگوی خصوصی برای هر دو طرف حذف می‌شود. این کار قابل بازگشت نیست."
+                "group" -> "گروه و پیام‌های آن برای همه اعضا حذف می‌شود. فقط مالک گروه اجازه این کار را دارد."
+                else -> "کانال و پست‌های آن برای همه دنبال‌کنندگان حذف می‌شود. فقط مالک کانال اجازه این کار را دارد."
+            }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val mode = pendingChatDelete
+                    confirmChatDelete = false
+                    scope.launch {
+                        try {
+                            when (mode) {
+                                "direct_me" -> novaRequest("/api/chats/" + chat.id + "/hide", "POST", JSONObject(), token)
+                                "direct_all" -> novaRequest("/api/chats/" + chat.id, "DELETE", token = token)
+                                "group" -> novaRequest("/api/groups/" + chat.id, "DELETE", token = token)
+                                "channel" -> novaRequest("/api/channels/" + chat.id, "DELETE", token = token)
+                            }
+                            context.getSharedPreferences("nova_session", Context.MODE_PRIVATE).edit()
+                                .remove("cache_messages_" + chat.type + "_" + chat.id).apply()
+                            mediaNotice = "عملیات حذف انجام شد"
+                            onBack()
+                        } catch (e: Exception) { mediaNotice = e.message ?: "عملیات حذف انجام نشد" }
+                        pendingChatDelete = ""
+                    }
+                }) { Text("حذف", color = if (destructive) Color(0xFFB54747) else Teal) }
+            },
+            dismissButton = { TextButton(onClick = { confirmChatDelete = false; pendingChatDelete = "" }) { Text("انصراف") } }
+        )
     }
 }
 
