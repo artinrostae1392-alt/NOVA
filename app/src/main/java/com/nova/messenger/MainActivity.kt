@@ -459,7 +459,7 @@ private fun NovaRoot() {
                 } else { active = chat; notice = "" }
             })
         } else if (active != null) {
-            ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy,
+            ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy, english = language == "en",
                 onBack = { active = null; loadHome() },
                 onStartCall = { mode -> callMode = mode; callTarget = active },
                 onSend = { outgoingText ->
@@ -832,7 +832,7 @@ private fun avatarColor(seed: String): Color {
 }
 
 @Composable
-private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, onBack: () -> Unit, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
+private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mediaNotice by remember { mutableStateOf("") }
@@ -982,19 +982,19 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     if (chat.type == "support" || chat.verified) Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color.White, modifier = Modifier.size(16.dp))
                     Text(chat.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
-                Text(when (chat.type) { "direct" -> "گفت‌وگوی خصوصی · مشاهده پروفایل"; "group" -> "گروه NOVA"; "saved" -> "فضای شخصی تو"; "support" -> "حساب رسمی تأییدشده"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
+                Text(if (english) when (chat.type) { "direct" -> "Private chat · View profile"; "group" -> "NOVA group"; "saved" -> "Your personal space"; "support" -> "Verified official account"; else -> "NOVA channel" } else when (chat.type) { "direct" -> "گفت‌وگوی خصوصی · مشاهده پروفایل"; "group" -> "گروه NOVA"; "saved" -> "Your personal space"; "support" -> "Verified official account"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
             }
             if (chat.type == "direct") {
-                IconButton(onClick = { onStartCall("audio") }) { Icon(Icons.Filled.Call, "تماس صوتی", tint = White) }
-                IconButton(onClick = { onStartCall("video") }) { Icon(Icons.Filled.Videocam, "تماس تصویری", tint = White) }
+                IconButton(onClick = { onStartCall("audio") }) { Icon(Icons.Filled.Call, if (english) "Audio call" else "تماس صوتی", tint = White) }
+                IconButton(onClick = { onStartCall("video") }) { Icon(Icons.Filled.Videocam, if (english) "Video call" else "تماس تصویری", tint = White) }
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, null, tint = White) }
             Box {
                 IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Filled.MoreVert, null, tint = White) }
                 DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
                     if (chat.type == "direct") {
-                        DropdownMenuItem(text = { Text("حذف گفتگو برای من") }, onClick = { showChatMenu = false; pendingChatDelete = "direct_me"; confirmChatDelete = true })
-                        DropdownMenuItem(text = { Text("حذف گفتگو برای هر دو طرف", color = Color(0xFFB54747)) }, onClick = { showChatMenu = false; pendingChatDelete = "direct_all"; confirmChatDelete = true })
+                        DropdownMenuItem(text = { Text(if (english) "Delete chat for me" else "حذف گفتگو برای من") }, onClick = { showChatMenu = false; pendingChatDelete = "direct_me"; confirmChatDelete = true })
+                        DropdownMenuItem(text = { Text(if (english) "Delete for both sides" else "حذف گفتگو برای هر دو طرف", color = Color(0xFFB54747)) }, onClick = { showChatMenu = false; pendingChatDelete = "direct_all"; confirmChatDelete = true })
                     } else if (chat.type != "saved" && chat.type != "support") {
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
                             showChatMenu = false
@@ -1064,9 +1064,9 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                         } else if (chat.type == "saved") {
                                             DropdownMenuItem(text = { Text("حذف از ذخیره‌شده‌ها") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
                                         } else {
-                                            DropdownMenuItem(text = { Text("پاسخ") }, onClick = { replyTarget = msg; messageMenuId = null })
-                                            DropdownMenuItem(text = { Text("فوروارد") }, onClick = { messageMenuId = null; onForward(msg) })
-                                            DropdownMenuItem(text = { Text("ذخیره پیام") }, onClick = { scope.launch { saveMessage(msg) } })
+                                            DropdownMenuItem(text = { Text(if (english) "Reply" else "پاسخ") }, onClick = { replyTarget = msg; messageMenuId = null })
+                                            DropdownMenuItem(text = { Text(if (english) "Forward" else "فوروارد") }, onClick = { messageMenuId = null; onForward(msg) })
+                                            DropdownMenuItem(text = { Text(if (english) "Save message" else "ذخیره پیام") }, onClick = { scope.launch { saveMessage(msg) } })
                                             DropdownMenuItem(text = { Text("حذف برای من") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
                                             if (mine) DropdownMenuItem(text = { Text("حذف برای همه") }, onClick = { scope.launch { deleteMessage(msg.id, "everyone") } })
                                         }
