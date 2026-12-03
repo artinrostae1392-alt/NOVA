@@ -208,6 +208,7 @@ private fun NovaRoot() {
     val prefs = remember { context.getSharedPreferences("nova_session", Context.MODE_PRIVATE) }
     var serverUrl by remember { mutableStateOf("http://127.0.0.1:8787") }
     var serverOnline by remember { mutableStateOf(false) }
+    var featureFlags by remember { mutableStateOf(JSONObject().put("text_messages",true).put("photo_sharing",true).put("file_sharing",true).put("voice_messages",true).put("audio_calls",true).put("video_calls",true).put("groups",true).put("channels",true)) }
     var syncing by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf<String?>(null) }
@@ -252,6 +253,7 @@ private fun NovaRoot() {
             syncing = true
             try {
                 novaRequest("/health")
+                try { featureFlags = JSONObject(novaRequest("/api/features")) } catch (_: Exception) { }
                 serverOnline = true
                 try {
                     @Suppress("DEPRECATION")
@@ -462,7 +464,12 @@ private fun NovaRoot() {
         } else if (active != null) {
             ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy, english = language == "en",
                 onBack = { active = null; loadHome() },
-                onStartCall = { mode -> callMode = mode; callTarget = active },
+                featureFlags = featureFlags,
+                onStartCall = { mode ->
+                    val key = if (mode == "video") "video_calls" else "audio_calls"
+                    if (featureFlags.optBoolean(key, true)) { callMode = mode; callTarget = active }
+                    else notice = if (mode == "video") "تماس تصویری توسط مدیر غیرفعال شده است" else "تماس صوتی توسط مدیر غیرفعال شده است"
+                },
                 onSend = { outgoingText ->
                     val chat = active!!
                     val text = outgoingText.trim()
@@ -833,7 +840,7 @@ private fun avatarColor(seed: String): Color {
 }
 
 @Composable
-private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
+private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, featureFlags: JSONObject, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mediaNotice by remember { mutableStateOf("") }
@@ -985,8 +992,10 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
                 Text(if (english) when (chat.type) { "direct" -> "Private chat · View profile"; "group" -> "NOVA group"; "saved" -> "Your personal space"; "support" -> "Verified official account"; else -> "NOVA channel" } else when (chat.type) { "direct" -> "گفت‌وگوی خصوصی · مشاهده پروفایل"; "group" -> "گروه NOVA"; "saved" -> "فضای شخصی تو"; "support" -> "حساب رسمی تأییدشده"; else -> "کانال NOVA" }, color = Color(0xFFD9F2EF), fontSize = 11.sp)
             }
-            if (chat.type == "direct") {
+            if (chat.type == "direct" && featureFlags.optBoolean("audio_calls", true)) {
                 IconButton(onClick = { onStartCall("audio") }) { Icon(Icons.Filled.Call, if (english) "Audio call" else "تماس صوتی", tint = White) }
+            }
+            if (chat.type == "direct" && featureFlags.optBoolean("video_calls", true)) {
                 IconButton(onClick = { onStartCall("video") }) { Icon(Icons.Filled.Videocam, if (english) "Video call" else "تماس تصویری", tint = White) }
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, null, tint = White) }
@@ -1128,18 +1137,20 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
-                IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
-                IconButton(onClick = { mediaPicker.launch("audio/*") }, enabled = !sendingMedia && !recording) { Icon(Icons.Filled.AudioFile, "انتخاب فایل صوتی", tint = Teal) }
-                IconButton(onClick = {
+                if (featureFlags.optBoolean("photo_sharing", true)) IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
+                if (featureFlags.optBoolean("file_sharing", true)) IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
+                if (featureFlags.optBoolean("voice_messages", true)) IconButton(onClick = { mediaPicker.launch("audio/*") }, enabled = !sendingMedia && !recording) { Icon(Icons.Filled.AudioFile, "انتخاب فایل صوتی", tint = Teal) }
+                if (featureFlags.optBoolean("voice_messages", true)) IconButton(onClick = {
                     if (recording) finishVoiceRecording()
                     else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceRecording()
                     else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 }, enabled = !sendingMedia) { Icon(if (recording) Icons.Filled.StopCircle else Icons.Filled.Mic, if (recording) "پایان ضبط" else "ضبط ویس", tint = if (recording) Color(0xFFD04D58) else Teal) }
-                IconButton(onClick = { showStickerPack = !showStickerPack; showEmoji = false }) { Icon(Icons.Filled.StickyNote2, "استیکرهای من", tint = Teal) }
-                IconButton(onClick = { stickerPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.AddPhotoAlternate, "ارسال استیکر جدید", tint = Teal) }
+                if (featureFlags.optBoolean("photo_sharing", true)) {
+                    IconButton(onClick = { showStickerPack = !showStickerPack; showEmoji = false }) { Icon(Icons.Filled.StickyNote2, "استیکرهای من", tint = Teal) }
+                    IconButton(onClick = { stickerPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.AddPhotoAlternate, "ارسال استیکر جدید", tint = Teal) }
+                }
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
-                OutlinedTextField(draft, onDraft, Modifier.weight(1f), placeholder = { Text(if (english) "Write a message…" else "پیام بنویس…") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
+                OutlinedTextField(draft, onDraft, Modifier.weight(1f), enabled = featureFlags.optBoolean("text_messages", true), placeholder = { Text(if (featureFlags.optBoolean("text_messages", true)) { if (english) "Write a message…" else "پیام بنویس…" } else "ارسال پیام متنی غیرفعال است") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
                 Spacer(Modifier.width(7.dp))
                 FloatingActionButton(onClick = {
                     val content = draft.trim()
@@ -1149,7 +1160,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                         onSend(outgoing)
                         replyTarget = null
                     }
-                }, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
+                }, enabled = featureFlags.optBoolean("text_messages", true) && !busy, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
         }
