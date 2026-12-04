@@ -1132,40 +1132,49 @@ private fun NewMessageScreen(
 
 @Composable
 private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        NovaAvatar(chat.avatarMediaId, token, chat.name, 56.dp)
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(chat.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
-                if (chat.verified || chat.type == "support") Icon(Icons.Filled.Verified, "تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(15.dp))
-                Spacer(Modifier.weight(1f))
-                if (chat.type == "group" || chat.type == "channel") {
-                    Surface(
-                        color = Color(0xFFEAF4FF),
-                        shape = RoundedCornerShape(9.dp)
-                    ) {
-                        Text(
-                            if (chat.type == "group") "گروه" else "کانال",
-                            color = Color(0xFF287FC3),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+    val isDark = surface == Color(0xFF192832)
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+            .clickable(onClick = onClick),
+        color = if (isDark) Color(0xFF21313D) else White,
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = if (isDark) 0.dp else 1.dp
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NovaAvatar(chat.avatarMediaId, token, chat.name, 52.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(chat.name, color = text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                    if (chat.verified || chat.type == "support") {
+                        Icon(Icons.Filled.Verified, "تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(15.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (chat.type == "group" || chat.type == "channel") {
+                        Surface(color = if (isDark) Color(0xFF294B68) else Color(0xFFE7F2FF), shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                if (chat.type == "group") "گروه" else "کانال",
+                                color = if (isDark) Color(0xFFB9DFFF) else Color(0xFF287FC3),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
+                Text(
+                    chat.preview.ifBlank { if (chat.type == "direct") "شروع گفت‌وگو" else chat.members.toString() + " عضو" },
+                    color = if (isDark) Color(0xFFB0BEC8) else Muted,
+                    fontSize = 12.sp,
+                    maxLines = 1
+                )
             }
-            Text(
-                chat.preview.ifBlank { if (chat.type == "direct") "شروع گفت‌وگو" else chat.members.toString() + " عضو" },
-                color = Muted,
-                fontSize = 12.sp,
-                maxLines = 1
-            )
         }
     }
-    HorizontalDivider(Modifier.padding(start = 84.dp), color = if (surface == Color(0xFF192832)) Color(0xFF293943) else Color(0xFFE9EFF0), thickness = 0.7.dp)
 }
-
 private fun avatarColor(seed: String): Color {
     val colors = listOf(Color(0xFF278D83), Color(0xFF5C79B8), Color(0xFFB97891), Color(0xFFB38A4D), Color(0xFF648DAB))
     return colors[(seed.hashCode().ushr(1)) % colors.size]
