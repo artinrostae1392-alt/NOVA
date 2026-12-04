@@ -1154,16 +1154,10 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    Text(chat.time.ifBlank { "" }, color = Muted, fontSize = 10.sp, maxLines = 1)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(chat.preview.ifBlank { if (chat.type == "group") "گروه" else if (chat.type == "channel") "کانال" else "شروع گفت‌وگو" }, color = Muted, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                    if (chat.unread > 0) {
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.defaultMinSize(minWidth = 21.dp, minHeight = 21.dp).background(Color(0xFF3390EC), CircleShape).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                            Text(chat.unread.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
-                    } else if (chat.type == "group" || chat.type == "channel") {
+                    if (chat.type == "group" || chat.type == "channel") {
                         Icon(if (chat.type == "group") Icons.Filled.Group else Icons.Filled.Campaign, null, tint = Muted, modifier = Modifier.size(15.dp))
                     }
                 }
