@@ -2077,7 +2077,7 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
                 }, enabled = !privacySaving && !privacyLoading, modifier = Modifier.fillMaxWidth()) {
                     Text(if (privacySaving) "در حال ذخیره…" else if (english) "Save privacy settings" else "ذخیره تنظیمات حریم خصوصی")
                 }
-                Text(if (english) "Preferences are stored on the server. Enforcement across profile visibility, read receipts and forwarding is not implemented yet." else "این گزینه‌ها در سرور ذخیره می‌شوند؛ اما اعمال محدودیت روی نمایش پروفایل، رسید خواندن و فوروارد هنوز کامل نشده است.", color = Muted, fontSize = 10.sp)
+                Text(if (english) "Preferences are stored on the server. Enforcement across profile visibility, read receipts and forwarding is not implemented yet." else "محدودیت نمایش شماره تلفن در پروفایل توسط سرور اعمال می‌شود؛ سایر گزینه‌ها فعلاً ذخیره می‌شوند و هنوز روی رفتار پیام‌ها و وضعیت آنلاین اعمال نشده‌اند.", color = Muted, fontSize = 10.sp)
                 OutlinedButton(onClick = { devicesInfo = true }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Active sessions" else "دستگاه‌های متصل و نشست‌ها") }
             }
         }
