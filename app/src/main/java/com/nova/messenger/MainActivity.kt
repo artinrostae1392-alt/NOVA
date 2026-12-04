@@ -954,30 +954,6 @@ private fun NovaRoot() {
 private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, serverUrl: String, onSaveServerUrl: (String) -> Unit, english: Boolean, onSubmit: () -> Unit) {
     var showServerDialog by remember { mutableStateOf(false) }
     var editedServerUrl by remember(serverUrl) { mutableStateOf(serverUrl) }
-    val privacyScope = rememberCoroutineScope()
-    var privacyLoading by remember { mutableStateOf(false) }
-    var privacySaving by remember { mutableStateOf(false) }
-    var lastSeenPrivacy by remember { mutableStateOf("everyone") }
-    var phonePrivacy by remember { mutableStateOf("nobody") }
-    var photoPrivacy by remember { mutableStateOf("everyone") }
-    var readReceiptsPrivacy by remember { mutableStateOf(true) }
-    var forwardProtectionPrivacy by remember { mutableStateOf(false) }
-    LaunchedEffect(token, serverUrl) {
-        if (!token.isNullOrBlank()) {
-            privacyLoading = true
-            try {
-                NOVA_API = serverUrl.trimEnd('/')
-                val data = JSONObject(novaRequest("/api/privacy", token = token))
-                lastSeenPrivacy = data.optString("lastSeen", "everyone")
-                phonePrivacy = data.optString("phoneVisibility", "nobody")
-                photoPrivacy = data.optString("photoVisibility", "everyone")
-                readReceiptsPrivacy = data.optBoolean("readReceipts", true)
-                forwardProtectionPrivacy = data.optBoolean("forwardProtection", false)
-            } catch (e: Exception) {
-                onPrivacyStatus("بارگذاری تنظیمات حریم خصوصی ناموفق بود: ${e.message ?: "خطای سرور"}")
-            } finally { privacyLoading = false }
-        }
-    }
     Box(Modifier.fillMaxSize().background(Canvas).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(86.dp).background(Teal, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
@@ -1942,6 +1918,30 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
     var editedPhone by remember(phoneNumber) { mutableStateOf(phoneNumber) }
     var editedBio by remember(bio) { mutableStateOf(bio) }
     var editedServerUrl by remember(serverUrl) { mutableStateOf(serverUrl) }
+    val privacyScope = rememberCoroutineScope()
+    var privacyLoading by remember { mutableStateOf(false) }
+    var privacySaving by remember { mutableStateOf(false) }
+    var lastSeenPrivacy by remember { mutableStateOf("everyone") }
+    var phonePrivacy by remember { mutableStateOf("nobody") }
+    var photoPrivacy by remember { mutableStateOf("everyone") }
+    var readReceiptsPrivacy by remember { mutableStateOf(true) }
+    var forwardProtectionPrivacy by remember { mutableStateOf(false) }
+    LaunchedEffect(token, serverUrl) {
+        if (!token.isNullOrBlank()) {
+            privacyLoading = true
+            try {
+                NOVA_API = serverUrl.trimEnd('/')
+                val data = JSONObject(novaRequest("/api/privacy", token = token))
+                lastSeenPrivacy = data.optString("lastSeen", "everyone")
+                phonePrivacy = data.optString("phoneVisibility", "nobody")
+                photoPrivacy = data.optString("photoVisibility", "everyone")
+                readReceiptsPrivacy = data.optBoolean("readReceipts", true)
+                forwardProtectionPrivacy = data.optBoolean("forwardProtection", false)
+            } catch (e: Exception) {
+                onPrivacyStatus("بارگذاری تنظیمات حریم خصوصی ناموفق بود: ${e.message ?: "خطای سرور"}")
+            } finally { privacyLoading = false }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(if (english) "Settings and account" else "تنظیمات و حساب کاربری", fontSize = 24.sp, color = Ink, fontWeight = FontWeight.Bold)
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
