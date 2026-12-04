@@ -104,7 +104,7 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 }
 
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false, val avatarMediaId: String = "", val joined: Boolean = true)
-private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false)
+private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false, val replyToId: Long = 0L, val replyText: String = "", val replySender: String = "")
 
 private suspend fun uploadNovaStream(
     context: Context,
@@ -516,7 +516,7 @@ private fun NovaRoot() {
                 val a = JSONArray(novaRequest(route, token = auth))
                 messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName"), o.optBoolean("verified"), o.optBoolean("owner")) }.reversed()
                 val cacheKey = "cache_messages_" + chat.type + "_" + chat.id
-                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName).put("verified",it.verified).put("owner",it.owner) }).toString()).apply()
+                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName).put("verified",it.verified).put("owner",it.owner).put("replyToId",it.replyToId).put("replyText",it.replyText).put("replySender",it.replySender) }).toString()).apply()
                 serverOnline = true
             } catch (e: Exception) {
                 serverOnline = false
@@ -691,7 +691,7 @@ private fun NovaRoot() {
                     if (featureFlags.optBoolean(key, true)) { callMode = mode; callTarget = active }
                     else notice = if (mode == "video") "تماس تصویری توسط مدیر غیرفعال شده است" else "تماس صوتی توسط مدیر غیرفعال شده است"
                 },
-                onSend = { outgoingText ->
+                onSend = { outgoingText, replyToId ->
                     val chat = active!!
                     val text = outgoingText.trim()
                     if (text.isNotEmpty()) {
@@ -704,6 +704,7 @@ private fun NovaRoot() {
                                     else -> "/api/messages"
                                 }
                                 val body = if (chat.type == "direct") JSONObject().put("to", chat.id).put("text", text) else JSONObject().put("text", text)
+                                if (replyToId != null) body.put("replyToId", replyToId)
                                 novaRequest(route, "POST", body, token)
                                 draft = ""
                                 loadMessages(chat)
@@ -1100,9 +1101,10 @@ private fun avatarColor(seed: String): Color {
 }
 
 @Composable
-private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, onAvatarChanged: (String) -> Unit, featureFlags: JSONObject, onStartCall: (String) -> Unit, onSend: (String) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
+private fun ConversationScreen(chat: NovaChat, me: String, token: String, messages: List<NovaMessage>, draft: String, onDraft: (String) -> Unit, notice: String, busy: Boolean, english: Boolean, onBack: () -> Unit, onAvatarChanged: (String) -> Unit, featureFlags: JSONObject, onStartCall: (String) -> Unit, onSend: (String, Long?) -> Unit, onRefresh: () -> Unit, onForward: (NovaMessage) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val messageListState = androidx.compose.foundation.lazy.rememberLazyListState()
     var mediaNotice by remember { mutableStateOf("") }
     var showChatMenu by remember { mutableStateOf(false) }
     var confirmChatDelete by remember { mutableStateOf(false) }
@@ -1296,7 +1298,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { msg ->
                 val mine = msg.sender == me
                 val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
@@ -1335,7 +1337,18 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                 val messageBody = forwardedMatch?.groupValues?.getOrNull(2) ?: msg.text
                                 if (forwardedMatch != null) Text("فورواردشده از " + forwardedMatch.groupValues[1], color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 val replyMatch = Regex("^\\[\\[reply:([^]]+)]]\\n([\\s\\S]*?)\\n\\[\\[/reply]]\\n([\\s\\S]*)$").find(messageBody)
-                                if (replyMatch != null) {
+                                if (msg.replyToId > 0L) {
+                                    Surface(color = Color(0xFFEAF2EF), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().clickable {
+                                        val targetIndex = messages.indexOfFirst { it.id == msg.replyToId }
+                                        if (targetIndex >= 0) scope.launch { messageListState.animateScrollToItem(targetIndex) } else mediaNotice = "پیام اصلی در فهرست فعلی نیست؛ پیام‌ها را تازه‌سازی کن."
+                                    }) {
+                                        Column(Modifier.fillMaxWidth().padding(7.dp)) {
+                                            Text("پاسخ به " + msg.replySender.ifBlank { "پیام" }, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(msg.replyText.take(140), color = Muted, fontSize = 11.sp, maxLines = 2)
+                                        }
+                                    }
+                                    Text(messageBody, color = Ink, fontSize = 14.sp)
+                                } else if (replyMatch != null) {
                                     Surface(color = Color(0xFFEAF2EF), shape = RoundedCornerShape(8.dp)) {
                                         Column(Modifier.fillMaxWidth().padding(7.dp)) {
                                             Text("پاسخ به " + replyMatch.groupValues[1], color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1442,7 +1455,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                         if (content.isNotEmpty()) {
                             val target = replyTarget
                             val outgoing = if (target != null) "[[reply:" + target.senderName.ifBlank { target.sender } + "]]\n" + target.text.take(300) + "\n[[/reply]]\n" + content else content
-                            onSend(outgoing)
+                            onSend(outgoing, target?.id)
                             replyTarget = null
                         }
                     }
