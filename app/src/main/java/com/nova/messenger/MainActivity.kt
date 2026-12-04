@@ -104,7 +104,7 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 }
 
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false, val avatarMediaId: String = "", val joined: Boolean = true)
-private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false, val replyToId: Long = 0L, val replyText: String = "", val replySender: String = "")
+private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false, val replyToId: Long = 0L, val replyText: String = "", val replySender: String = "", val read: Boolean = false)
 
 private suspend fun uploadNovaStream(
     context: Context,
@@ -515,14 +515,19 @@ private fun NovaRoot() {
                     else -> "/api/messages?with=" + chat.id
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
-                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName"), o.optBoolean("verified"), o.optBoolean("owner"), o.optLong("replyToId"), o.optString("replyText"), o.optString("replySender")) }.reversed()
+                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName"), o.optBoolean("verified"), o.optBoolean("owner"), o.optLong("replyToId"), o.optString("replyText"), o.optString("replySender"), o.optBoolean("read")) }.reversed()
+                if (chat.type == "direct") {
+                    try {
+                        novaRequest("/api/messages/read", "POST", JSONObject().put("with", chat.id), auth)
+                    } catch (_: Exception) { }
+                }
                 val cacheKey = "cache_messages_" + chat.type + "_" + chat.id
-                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName).put("verified",it.verified).put("owner",it.owner).put("replyToId",it.replyToId).put("replyText",it.replyText).put("replySender",it.replySender) }).toString()).apply()
+                prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName).put("verified",it.verified).put("owner",it.owner).put("replyToId",it.replyToId).put("replyText",it.replyText).put("replySender",it.replySender).put("read",it.read) }).toString()).apply()
                 serverOnline = true
             } catch (e: Exception) {
                 serverOnline = false
                 val cached = prefs.getString("cache_messages_" + chat.type + "_" + chat.id, "[]") ?: "[]"
-                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName"),o.optBoolean("verified"),o.optBoolean("owner"),o.optLong("replyToId"),o.optString("replyText"),o.optString("replySender")) } }
+                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName"),o.optBoolean("verified"),o.optBoolean("owner"),o.optLong("replyToId"),o.optString("replyText"),o.optString("replySender"),o.optBoolean("read")) } }
                 catch (_: Exception) { messages = emptyList() }
                 notice = "سرورهای برنامه خاموش است؛ پیام‌های ذخیره‌شده نمایش داده می‌شوند."
             }
@@ -613,6 +618,9 @@ private fun NovaRoot() {
             onDispose { }
         } else {
             val socket = CallSignalingClient(serverUrl, auth, onEvent = { event ->
+                if (event.optString("type") == "read_receipt") {
+                    active?.takeIf { it.type == "direct" }?.let { loadMessages(it) }
+                }
                 if (event.optString("type") == "call.invite") {
                     val caller = event.optString("from").trim()
                     val data = event.optJSONObject("data") ?: JSONObject()
@@ -1404,6 +1412,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(if (msg.time > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else "", color = Muted, fontSize = 9.sp)
+                                if (mine && chat.type == "direct") Text(if (msg.read) "✓✓" else "✓", color = if (msg.read) Color(0xFF2795E9) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Box {
                                     TextButton(onClick = { messageMenuId = msg.id }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(22.dp)) { Icon(Icons.Filled.MoreHoriz, null, tint = Muted, modifier = Modifier.size(16.dp)) }
                                     DropdownMenu(expanded = messageMenuId == msg.id, onDismissRequest = { messageMenuId = null }) {
@@ -2053,7 +2062,7 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
                 PrivacyChoice(if (english) "Last seen" else "آخرین بازدید", lastSeenPrivacy) { lastSeenPrivacy = it }
                 PrivacyChoice(if (english) "Phone number" else "نمایش شماره تلفن", phonePrivacy) { phonePrivacy = it }
                 PrivacyChoice(if (english) "Profile photo" else "عکس پروفایل", photoPrivacy) { photoPrivacy = it }
-                SettingSwitch(if (english) "Read receipts" else "تأیید خوانده‌شدن پیام", if (english) "Stored as an account preference" else "فعلاً فقط به‌عنوان ترجیح حساب ذخیره می‌شود", readReceiptsPrivacy) { readReceiptsPrivacy = it }
+                SettingSwitch(if (english) "Read receipts" else "تأیید خوانده‌شدن پیام", if (english) "Controls whether senders can see messages as read" else "اگر خاموش باشد، فرستنده تیک خوانده‌شدن نمی‌بیند", readReceiptsPrivacy) { readReceiptsPrivacy = it }
                 SettingSwitch(if (english) "Protect forwarded messages" else "محافظت از پیام‌های فورواردشده", if (english) "Stored as an account preference" else "فعلاً فقط به‌عنوان ترجیح حساب ذخیره می‌شود", forwardProtectionPrivacy) { forwardProtectionPrivacy = it }
                 Button(onClick = {
                     if (token.isNullOrBlank()) onPrivacyStatus("برای ذخیره تنظیمات حریم خصوصی ابتدا وارد حساب شو.")
@@ -2077,7 +2086,7 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
                 }, enabled = !privacySaving && !privacyLoading, modifier = Modifier.fillMaxWidth()) {
                     Text(if (privacySaving) "در حال ذخیره…" else if (english) "Save privacy settings" else "ذخیره تنظیمات حریم خصوصی")
                 }
-                Text(if (english) "Preferences are stored on the server. Enforcement across profile visibility, read receipts and forwarding is not implemented yet." else "محدودیت نمایش شماره تلفن در پروفایل توسط سرور اعمال می‌شود؛ سایر گزینه‌ها فعلاً ذخیره می‌شوند و هنوز روی رفتار پیام‌ها و وضعیت آنلاین اعمال نشده‌اند.", color = Muted, fontSize = 10.sp)
+                Text(if (english) "Phone visibility, last seen and direct-message read receipts are enforced by the server. Profile-photo visibility and forwarding protection still need their features." else "نمایش شماره تلفن و آخرین بازدید و تیک خوانده‌شدن پیام خصوصی توسط سرور اعمال می‌شوند؛ محدودیت عکس پروفایل و محافظت فوروارد هنوز کامل نیست.", color = Muted, fontSize = 10.sp)
                 OutlinedButton(onClick = { devicesInfo = true }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Active sessions" else "دستگاه‌های متصل و نشست‌ها") }
             }
         }
