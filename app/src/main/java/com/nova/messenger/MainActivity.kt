@@ -538,6 +538,10 @@ private fun NovaRoot() {
     }
 
     LaunchedEffect(Unit) {
+        if (!prefs.getBoolean("fresh_reset_v1", false)) {
+            val preservedServerUrl = prefs.getString("server_url", "http://127.0.0.1:8787") ?: "http://127.0.0.1:8787"
+            prefs.edit().clear().putString("server_url", preservedServerUrl).putBoolean("fresh_reset_v1", true).apply()
+        }
         serverUrl = prefs.getString("server_url", "http://127.0.0.1:8787") ?: "http://127.0.0.1:8787"
         NOVA_API = serverUrl.trim().trimEnd('/')
         token = prefs.getString("auth_token", null)
