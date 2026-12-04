@@ -59,9 +59,9 @@ import java.security.MessageDigest
 
 @Volatile private var NOVA_API = "http://127.0.0.1:8787"
 private val Teal = Color(0xFF3390EC)
-private val Ink = Color(0xFF172B35)
-private val Muted = Color(0xFF7C8B93)
-private val Canvas = Color(0xFFF1F3F6)
+private val Ink = Color(0xFF182533)
+private val Muted = Color(0xFF718096)
+private val Canvas = Color(0xFFF4F7FB)
 private val White = Color.White
 
 class MainActivity : ComponentActivity() {
@@ -447,7 +447,7 @@ private fun NovaRoot() {
     var dialogDescription by remember { mutableStateOf("") }
     var dialogMembers by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val scheme = if (dark) darkColorScheme(primary = Color(0xFF55C9BE), background = Color(0xFF101B22), surface = Color(0xFF192832), onSurface = Color(0xFFEAF2F4), onBackground = Color(0xFFEAF2F4)) else lightColorScheme(primary = Teal, background = Canvas, surface = White, onSurface = Ink, onBackground = Ink)
+    val scheme = if (dark) darkColorScheme(primary = Color(0xFF66B8FF), secondary = Color(0xFF8ACBFF), background = Color(0xFF101923), surface = Color(0xFF192635), onSurface = Color(0xFFEAF2FA), onBackground = Color(0xFFEAF2FA)) else lightColorScheme(primary = Teal, secondary = Color(0xFF5BA9F4), background = Canvas, surface = White, onSurface = Ink, onBackground = Ink)
 
     fun loadVoiceRooms() {
         val auth = token ?: return
@@ -732,12 +732,12 @@ private fun NovaRoot() {
             Scaffold(
                 containerColor = scheme.background,
                 bottomBar = {
-                    NavigationBar(containerColor = scheme.surface, tonalElevation = 6.dp) {
-                        NavigationBarItem(selected = tab == 0, onClick = { tab = 0; loadHome() }, icon = { Icon(Icons.Filled.Chat, null) }, label = { Text(if (language == "en") "Chats" else "گفت‌وگوها") })
-                        NavigationBarItem(selected = tab == 1, onClick = { tab = 1; loadHome() }, icon = { Icon(Icons.Filled.People, null) }, label = { Text(if (language == "en") "Groups" else "گروه‌ها") })
-                        NavigationBarItem(selected = tab == 2, onClick = { tab = 2; loadHome() }, icon = { Icon(Icons.Filled.Campaign, null) }, label = { Text(if (language == "en") "Channels" else "کانال‌ها") })
-                        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text(if (language == "en") "Settings" else "تنظیمات") })
-                        NavigationBarItem(selected = tab == 4, onClick = { tab = 4; loadVoiceRooms() }, icon = { Icon(Icons.Filled.HeadsetMic, null) }, label = { Text("اتاق صوتی") })
+                    NavigationBar(containerColor = scheme.surface, tonalElevation = 3.dp) {
+                        NavigationBarItem(selected = tab == 0, onClick = { tab = 0; loadHome() }, icon = { Icon(Icons.Filled.Chat, null) }, label = { Text(if (language == "en") "Chats" else "گفت‌وگوها") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                        NavigationBarItem(selected = tab == 1, onClick = { tab = 1; loadHome() }, icon = { Icon(Icons.Filled.People, null) }, label = { Text(if (language == "en") "Groups" else "گروه‌ها") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                        NavigationBarItem(selected = tab == 2, onClick = { tab = 2; loadHome() }, icon = { Icon(Icons.Filled.Campaign, null) }, label = { Text(if (language == "en") "Channels" else "کانال‌ها") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                        NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text(if (language == "en") "Settings" else "تنظیمات") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                        NavigationBarItem(selected = tab == 4, onClick = { tab = 4; loadVoiceRooms() }, icon = { Icon(Icons.Filled.HeadsetMic, null) }, label = { Text("اتاق صوتی") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
                     }
                 },
                 floatingActionButton = {
@@ -748,9 +748,9 @@ private fun NovaRoot() {
                     if (tab == 4) {
                         VoiceRoomsScreen(rooms = voiceRooms, token = token.orEmpty(), currentUser = me, onRefresh = { loadVoiceRooms() }, onNotice = { notice = it }, onRoomsChanged = { loadVoiceRooms() })
                     } else {
-                    Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                            Text("N", color = Teal, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(46.dp).background(Color.White, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                            Text("N", color = Teal, fontSize = 27.sp, fontWeight = FontWeight.Black)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1104,7 +1104,7 @@ private fun NewMessageScreen(
                         Box(Modifier.size(50.dp).background(avatarColor(chat.name), CircleShape), contentAlignment = Alignment.Center) {
                             Text(chat.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         }
-                        Spacer(Modifier.width(13.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(chat.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text(chat.preview.ifBlank { if (english) "Start a chat" else "شروع گفت‌وگو" }, color = Muted, fontSize = 12.sp, maxLines = 1)
@@ -1119,9 +1119,9 @@ private fun NewMessageScreen(
 
 @Composable
 private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            NovaAvatar(chat.avatarMediaId, token, chat.name, 58.dp)
+            NovaAvatar(chat.avatarMediaId, token, chat.name, 56.dp)
             if (chat.type == "direct" || chat.type == "support") {
                 Box(Modifier.align(Alignment.BottomEnd).size(13.dp).background(surface, CircleShape).padding(2.dp).background(Color(0xFF39B978), CircleShape))
             }
