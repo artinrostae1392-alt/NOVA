@@ -1022,7 +1022,15 @@ private fun NewMessageScreen(
         Spacer(Modifier.height(18.dp))
         Text(if (english) "Contacts" else "مخاطبان اخیر", color = Color(0xFF278CB9), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         OutlinedTextField(
-            value = search, onValueChange = { search = it; foundUsers = emptyList() },
+            value = search, onValueChange = { value ->
+                search = value
+                foundUsers = emptyList()
+                val term = value.trim()
+                if (term.length >= 2) scope.launch {
+                    delay(350)
+                    if (search.trim() == term) searchUsers()
+                }
+            },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
             placeholder = { Text(if (english) "Search by username" else "جست‌وجوی مخاطب") },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Muted) },
