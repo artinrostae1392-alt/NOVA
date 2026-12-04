@@ -734,18 +734,22 @@ private fun NovaRoot() {
                     if (tab == 4) {
                         VoiceRoomsScreen(rooms = voiceRooms, token = token.orEmpty(), currentUser = me, onRefresh = { loadVoiceRooms() }, onNotice = { notice = it }, onRoomsChanged = { loadVoiceRooms() })
                     } else {
-                    Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08B9F5), Color(0xFF5636E8), Color(0xFFB13CF0))), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Text("N", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black) }
+                    Row(Modifier.fillMaxWidth().background(scheme.surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08B9F5), Color(0xFF5636E8), Color(0xFFB13CF0))), CircleShape), contentAlignment = Alignment.Center) { Text("N", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black) }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("NOVA", color = White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                            Text(when { syncing -> "در حال به‌روزرسانی"; !serverOnline -> "سرور در دسترس نیست"; else -> when (tab) { 0 -> "گفت‌وگوها"; 1 -> "گروه‌های شما"; 2 -> "کانال‌های شما"; else -> "حساب و تنظیمات" } }, color = Color(0xFFDCEEFF), fontSize = 11.sp)
+                            Text("NOVA", color = scheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(7.dp).background(if (serverOnline) Color(0xFF35B779) else Color(0xFFE09A42), CircleShape))
+                                Spacer(Modifier.width(5.dp))
+                                Text(when { syncing -> "در حال همگام‌سازی"; !serverOnline -> "اتصال برقرار نیست"; else -> "آنلاین" }, color = Muted, fontSize = 11.sp)
+                            }
                         }
-                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = White) }
-                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = White) }
+                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = scheme.onSurface) }
+                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = scheme.onSurface) }
                     }
                     if (tab != 3) {
-                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), placeholder = { Text("جست‌وجو در فهرست") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = RoundedCornerShape(18.dp))
+                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text("جست‌وجوی پیام، شخص یا گروه") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = CircleShape, colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = if (dark) Color(0xFF22313B) else Color(0xFFF0F3F5), focusedContainerColor = if (dark) Color(0xFF22313B) else Color(0xFFF0F3F5), unfocusedBorderColor = Color.Transparent, focusedBorderColor = Teal))
                         if (tab == 0) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("همه", "شخصی").forEachIndexed { index, label ->
@@ -1067,21 +1071,27 @@ private fun NewMessageScreen(
 
 @Composable
 private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        NovaAvatar(chat.avatarMediaId, token, chat.name, 54.dp)
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(chat.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            NovaAvatar(chat.avatarMediaId, token, chat.name, 56.dp)
+            if (chat.type == "direct" || chat.type == "support") {
+                Box(Modifier.align(Alignment.BottomEnd).size(12.dp).background(surface, CircleShape).padding(2.dp).background(Color(0xFF39B978), CircleShape))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(chat.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
                 if (chat.verified || chat.type == "support") Icon(Icons.Filled.Verified, "تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(15.dp))
+                Spacer(Modifier.weight(1f))
+                if (chat.type == "group" || chat.type == "channel") {
+                    Text(if (chat.type == "group") "گروه" else "کانال", color = Teal, fontSize = 10.sp)
+                }
             }
             Text(chat.preview.ifBlank { if (chat.type == "direct") "شروع گفت‌وگو" else chat.members.toString() + " عضو" }, color = Muted, fontSize = 12.sp, maxLines = 1)
         }
-        if (chat.type == "group" || chat.type == "channel") Surface(color = Color(0xFFE3F2EF), shape = RoundedCornerShape(20.dp)) {
-            Text(if (chat.type == "group") "گروه" else "کانال", color = Teal, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), fontSize = 10.sp)
-        }
     }
-    HorizontalDivider(color = Color(0xFFE9EFF0), thickness = 0.7.dp)
+    HorizontalDivider(Modifier.padding(start = 84.dp), color = if (surface == Color(0xFF192832)) Color(0xFF293943) else Color(0xFFE9EFF0), thickness = 0.7.dp)
 }
 
 private fun avatarColor(seed: String): Color {
