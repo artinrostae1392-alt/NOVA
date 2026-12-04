@@ -1979,7 +1979,19 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
         }
     }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(if (english) "Settings and account" else "تنظیمات و حساب کاربری", fontSize = 24.sp, color = Ink, fontWeight = FontWeight.Bold)
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F2FF))) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(46.dp).background(Color(0xFF3390EC), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Settings, null, tint = White, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (english) "Settings" else "تنظیمات NOVA", fontSize = 21.sp, color = Ink, fontWeight = FontWeight.Bold)
+                    Text(if (english) "Account, privacy and app preferences" else "حساب کاربری، حریم خصوصی و تنظیمات برنامه", fontSize = 11.sp, color = Muted)
+                }
+                Icon(Icons.Filled.ChevronLeft, null, tint = Teal)
+            }
+        }
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2141,7 +2153,7 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
                 Text(if (english) "Account recovery, passcode lock, two-step verification, blocked users and session termination need secure server and local authentication flows." else "بازیابی حساب، قفل برنامه، تأیید دومرحله‌ای، کاربران مسدودشده و بستن نشست‌ها پس از پیاده‌سازی امن در سرور و احراز هویت محلی فعال می‌شوند.", color = Muted, fontSize = 11.sp)
             }
         }
-        if (privacyInfo) AlertDialog(onDismissRequest = { privacyInfo = false }, title = { Text("حریم خصوصی") }, text = { Text("در این نسخه هنوز APIهای لازم برای آخرین بازدید، شماره تلفن، عکس پروفایل و محدودیت فوروارد متصل نشده‌اند؛ بنابراین گزینه‌های ساختگی نمایش داده نمی‌شوند.") }, confirmButton = { TextButton(onClick = { privacyInfo = false }) { Text("متوجه شدم") } })
+        if (privacyInfo) AlertDialog(onDismissRequest = { privacyInfo = false }, title = { Text("حریم خصوصی") }, text = { Text("تنظیمات آخرین بازدید، نمایش شماره تلفن و تیک خوانده‌شدن به سرور متصل‌اند. کنترل نمایش عکس پروفایل و جلوگیری از فوروارد هنوز کامل پیاده‌سازی نشده است.") }, confirmButton = { TextButton(onClick = { privacyInfo = false }) { Text("متوجه شدم") } })
         if (devicesInfo) AlertDialog(onDismissRequest = { devicesInfo = false }, title = { Text("نشست‌های فعال") }, text = { Text("برای نمایش و بستن نشست‌های دیگر، سرور باید فهرست نشست‌های هر حساب و API لغو توکن را ارائه کند. این بخش هنوز متصل نشده است.") }, confirmButton = { TextButton(onClick = { devicesInfo = false }) { Text("بستن") } })
 
         OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text(if (english) "Log out" else "خروج از حساب") }
