@@ -514,14 +514,14 @@ private fun NovaRoot() {
                     else -> "/api/messages?with=" + chat.id
                 }
                 val a = JSONArray(novaRequest(route, token = auth))
-                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName"), o.optBoolean("verified"), o.optBoolean("owner")) }.reversed()
+                messages = (0 until a.length()).map { i -> val o = a.getJSONObject(i); NovaMessage(o.optLong("id"), o.optString("from"), o.optString("text"), o.optLong("time"), o.optString("fromName"), o.optBoolean("verified"), o.optBoolean("owner"), o.optLong("replyToId"), o.optString("replyText"), o.optString("replySender")) }.reversed()
                 val cacheKey = "cache_messages_" + chat.type + "_" + chat.id
                 prefs.edit().putString(cacheKey, JSONArray(messages.map { JSONObject().put("id",it.id).put("from",it.sender).put("text",it.text).put("time",it.time).put("fromName",it.senderName).put("verified",it.verified).put("owner",it.owner).put("replyToId",it.replyToId).put("replyText",it.replyText).put("replySender",it.replySender) }).toString()).apply()
                 serverOnline = true
             } catch (e: Exception) {
                 serverOnline = false
                 val cached = prefs.getString("cache_messages_" + chat.type + "_" + chat.id, "[]") ?: "[]"
-                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName"),o.optBoolean("verified"),o.optBoolean("owner")) } }
+                try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName"),o.optBoolean("verified"),o.optBoolean("owner"),o.optLong("replyToId"),o.optString("replyText"),o.optString("replySender")) } }
                 catch (_: Exception) { messages = emptyList() }
                 notice = "سرورهای برنامه خاموش است؛ پیام‌های ذخیره‌شده نمایش داده می‌شوند."
             }
@@ -1347,7 +1347,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                             Text(msg.replyText.take(140), color = Muted, fontSize = 11.sp, maxLines = 2)
                                         }
                                     }
-                                    Text(messageBody, color = Ink, fontSize = 14.sp)
+                                    Text(replyMatch?.groupValues?.getOrNull(3) ?: messageBody, color = Ink, fontSize = 14.sp)
                                 } else if (replyMatch != null) {
                                     Surface(color = Color(0xFFEAF2EF), shape = RoundedCornerShape(8.dp)) {
                                         Column(Modifier.fillMaxWidth().padding(7.dp)) {
