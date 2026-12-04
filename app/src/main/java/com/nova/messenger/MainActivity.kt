@@ -1782,6 +1782,19 @@ private fun CallPreviewScreen(
             Spacer(Modifier.height(12.dp))
             Text("سیگنالینگ فعال است؛ تصویر و صدای زنده هنوز به اتصال کامل WebRTC و TURN نیاز دارد.", color = Color(0xFF91A8B8), fontSize = 10.sp, lineHeight = 15.sp)
         }
+        Surface(
+            color = if (micEnabled) Color(0xFF20B98C) else Color(0xFFD94D61),
+            shape = CircleShape,
+            shadowElevation = 10.dp,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 82.dp, end = 18.dp).size(54.dp).clickable {
+                micEnabled = !micEnabled
+                mediaSession?.setMicrophoneEnabled(micEnabled)
+            }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(if (micEnabled) Icons.Filled.Mic else Icons.Filled.MicOff, "قطع و وصل میکروفون", tint = White, modifier = Modifier.size(25.dp))
+            }
+        }
     }
 }
 @Composable
