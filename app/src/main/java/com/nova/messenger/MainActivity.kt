@@ -1930,6 +1930,76 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
                 }
             }
         }
+
+        val settingsPrefs = LocalContext.current.getSharedPreferences("nova_settings", Context.MODE_PRIVATE)
+        var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("notifications_enabled", true)) }
+        var messagePreview by remember { mutableStateOf(settingsPrefs.getBoolean("message_preview", true)) }
+        var soundEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("sound_enabled", true)) }
+        var vibrationEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("vibration_enabled", true)) }
+        var inAppSounds by remember { mutableStateOf(settingsPrefs.getBoolean("in_app_sounds", true)) }
+        var autoDownloadPhotos by remember { mutableStateOf(settingsPrefs.getBoolean("auto_download_photos", true)) }
+        var autoDownloadVideos by remember { mutableStateOf(settingsPrefs.getBoolean("auto_download_videos", false)) }
+        var saveToGallery by remember { mutableStateOf(settingsPrefs.getBoolean("save_to_gallery", false)) }
+        var fontScale by remember { mutableFloatStateOf(settingsPrefs.getFloat("font_scale", 1f)) }
+        var sendByEnter by remember { mutableStateOf(settingsPrefs.getBoolean("send_by_enter", false)) }
+        var archiveOnMute by remember { mutableStateOf(settingsPrefs.getBoolean("archive_muted", false)) }
+        var privacyInfo by remember { mutableStateOf(false) }
+        var devicesInfo by remember { mutableStateOf(false) }
+        fun saveBool(key: String, value: Boolean) { settingsPrefs.edit().putBoolean(key, value).apply() }
+        @Composable fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Ink, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text(subtitle, color = Muted, fontSize = 10.sp)
+                }
+                Switch(checked = checked, onCheckedChange = onChecked)
+            }
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (english) "Notifications and sounds" else "اعلان‌ها و صداها", color = Ink, fontWeight = FontWeight.Bold)
+                SettingSwitch(if (english) "Notifications" else "اعلان‌ها", "تنظیم ترجیح اعلان", notificationsEnabled) { notificationsEnabled = it; saveBool("notifications_enabled", it) }
+                SettingSwitch(if (english) "Message preview" else "پیش‌نمایش پیام", "نمایش متن پیام در اعلان؛ در صورت پشتیبانی", messagePreview) { messagePreview = it; saveBool("message_preview", it) }
+                SettingSwitch(if (english) "Sound" else "صدای اعلان", "ترجیح صدای اعلان", soundEnabled) { soundEnabled = it; saveBool("sound_enabled", it) }
+                SettingSwitch(if (english) "Vibration" else "لرزش", "ترجیح لرزش اعلان", vibrationEnabled) { vibrationEnabled = it; saveBool("vibration_enabled", it) }
+                SettingSwitch(if (english) "In-app sounds" else "صداهای داخل برنامه", "ترجیح صدای رابط کاربری", inAppSounds) { inAppSounds = it; saveBool("in_app_sounds", it) }
+            }
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (english) "Privacy and security" else "حریم خصوصی و امنیت", color = Ink, fontWeight = FontWeight.Bold)
+                Text(if (english) "Last seen, phone visibility, profile photo, forwarding and active sessions need server-side privacy APIs." else "آخرین بازدید، نمایش شماره، عکس پروفایل، محدودیت فوروارد و نشست‌های فعال به API امنیتی سمت سرور نیاز دارند؛ فعلاً این کنترل‌ها را فعال‌نمایی نمی‌کنیم.", color = Muted, fontSize = 11.sp)
+                OutlinedButton(onClick = { privacyInfo = true }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Privacy controls status" else "وضعیت امکانات حریم خصوصی") }
+                OutlinedButton(onClick = { devicesInfo = true }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Active sessions" else "دستگاه‌های متصل و نشست‌ها") }
+            }
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (english) "Chats and display" else "گفتگوها و نمایش", color = Ink, fontWeight = FontWeight.Bold)
+                Text(if (english) "Message text size" else "اندازه متن گفتگو", color = Ink, fontSize = 13.sp)
+                Slider(value = fontScale, onValueChange = { fontScale = it; settingsPrefs.edit().putFloat("font_scale", it).apply() }, valueRange = 0.85f..1.25f)
+                Text((fontScale * 100).toInt().toString() + "%", color = Muted, fontSize = 11.sp)
+                SettingSwitch(if (english) "Send with Enter" else "ارسال پیام با Enter", "ترجیح رفتار کلید Enter", sendByEnter) { sendByEnter = it; saveBool("send_by_enter", it) }
+                SettingSwitch(if (english) "Archive muted chats" else "بایگانی گفتگوهای بی‌صدا", "ترجیح بایگانی گفتگوهای بی‌صدا", archiveOnMute) { archiveOnMute = it; saveBool("archive_muted", it) }
+            }
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (english) "Data and storage" else "داده و حافظه", color = Ink, fontWeight = FontWeight.Bold)
+                SettingSwitch(if (english) "Auto-download photos" else "دریافت خودکار عکس‌ها", "ترجیح ذخیره می‌شود؛ اتصال بخش دانلود لازم است", autoDownloadPhotos) { autoDownloadPhotos = it; saveBool("auto_download_photos", it) }
+                SettingSwitch(if (english) "Auto-download videos" else "دریافت خودکار ویدئوها", "ترجیح ذخیره می‌شود؛ اتصال بخش دانلود لازم است", autoDownloadVideos) { autoDownloadVideos = it; saveBool("auto_download_videos", it) }
+                SettingSwitch(if (english) "Save incoming media to gallery" else "ذخیره رسانه دریافتی در گالری", "ترجیح ذخیره می‌شود؛ اتصال بخش رسانه لازم است", saveToGallery) { saveToGallery = it; saveBool("save_to_gallery", it) }
+            }
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (english) "Advanced" else "پیشرفته", color = Ink, fontWeight = FontWeight.Bold)
+                Text(if (english) "Account recovery, passcode lock, two-step verification, blocked users and session termination need secure server and local authentication flows." else "بازیابی حساب، قفل برنامه، تأیید دومرحله‌ای، کاربران مسدودشده و بستن نشست‌ها پس از پیاده‌سازی امن در سرور و احراز هویت محلی فعال می‌شوند.", color = Muted, fontSize = 11.sp)
+            }
+        }
+        if (privacyInfo) AlertDialog(onDismissRequest = { privacyInfo = false }, title = { Text("حریم خصوصی") }, text = { Text("در این نسخه هنوز APIهای لازم برای آخرین بازدید، شماره تلفن، عکس پروفایل و محدودیت فوروارد متصل نشده‌اند؛ بنابراین گزینه‌های ساختگی نمایش داده نمی‌شوند.") }, confirmButton = { TextButton(onClick = { privacyInfo = false }) { Text("متوجه شدم") } })
+        if (devicesInfo) AlertDialog(onDismissRequest = { devicesInfo = false }, title = { Text("نشست‌های فعال") }, text = { Text("برای نمایش و بستن نشست‌های دیگر، سرور باید فهرست نشست‌های هر حساب و API لغو توکن را ارائه کند. این بخش هنوز متصل نشده است.") }, confirmButton = { TextButton(onClick = { devicesInfo = false }) { Text("بستن") } })
+
         OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text(if (english) "Log out" else "خروج از حساب") }
         Text("NOVA Messenger · نسخه 1.1.2", color = Muted, fontSize = 11.sp)
     }
