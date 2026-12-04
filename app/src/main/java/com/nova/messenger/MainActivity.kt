@@ -656,7 +656,7 @@ private fun NovaRoot() {
         } else if (callTarget != null) {
             CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), isIncoming = isIncomingCall, onBack = { callTarget = null; isIncomingCall = false }, onNotice = { notice = it })
         } else if (showNewMessage) {
-            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), english = language == "en", featureFlags = featureFlags, onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = ""; dialogMembers = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = ""; dialogMembers = "" }, onOpenChat = { chat ->
+            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), english = language == "en", featureFlags = featureFlags, onNotice = { notice = it }, onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = ""; dialogMembers = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = ""; dialogMembers = "" }, onOpenChat = { chat ->
                 showNewMessage = false
                 val forwarded = forwardMessage
                 forwardMessage = null
@@ -972,6 +972,7 @@ private fun NewMessageScreen(
     token: String,
     english: Boolean,
     featureFlags: JSONObject,
+    onNotice: (String) -> Unit,
     onBack: () -> Unit,
     onCreateGroup: () -> Unit,
     onCreateChannel: () -> Unit,
@@ -994,7 +995,7 @@ private fun NewMessageScreen(
                 }
             } catch (e: Exception) {
                 foundUsers = emptyList()
-                notice = e.message ?: "جست‌وجوی کاربران ناموفق بود؛ اتصال سرور را بررسی کن."
+                onNotice(e.message ?: "جست‌وجوی کاربران ناموفق بود؛ اتصال سرور را بررسی کن.")
             }
             searchBusy = false
         }
