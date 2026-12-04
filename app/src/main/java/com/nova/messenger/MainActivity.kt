@@ -196,6 +196,111 @@ private suspend fun uploadNovaMedia(context: Context, uri: Uri, chat: NovaChat, 
     return result.optString("mediaId")
 }
 
+
+@Composable
+private fun VoiceRoomsScreen(
+    rooms: List<JSONObject>,
+    token: String,
+    currentUser: String,
+    onRefresh: () -> Unit,
+    onNotice: (String) -> Unit,
+    onRoomsChanged: () -> Unit
+) {
+    var showCreate by remember { mutableStateOf(false) }
+    var roomName by remember { mutableStateOf("") }
+    var roomPassword by remember { mutableStateOf("") }
+    var joining by remember { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("گفت‌وگوی گروهی صوتی", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("اتاق‌های عمومی و رمزدار", fontSize = 11.sp, color = Muted)
+            }
+            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "تازه‌سازی") }
+            IconButton(onClick = { showCreate = true }) { Icon(Icons.Filled.Add, "ساخت اتاق") }
+        }
+        Text("ساخت اتاق از داخل پیام‌رسان فقط برای حساب‌هایی فعال است که مدیر به آن‌ها تگ «ویسکال» داده باشد.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+        if (rooms.isEmpty()) {
+            EmptyState("هنوز اتاقی وجود ندارد", "با دکمه + یک اتاق بساز یا بعداً دوباره فهرست را تازه کن.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(rooms) { room ->
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+                        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(42.dp).background(Color(0xFFE2F4F2), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(if (room.optBoolean("locked")) Icons.Filled.Lock else Icons.Filled.HeadsetMic, null, tint = Teal)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(room.optString("name"), color = Ink, fontWeight = FontWeight.Bold)
+                                Text("@" + room.optString("owner") + " · " + room.optInt("members") + " عضو" + if (room.optBoolean("locked")) " · رمزدار" else " · بدون رمز", color = Muted, fontSize = 10.sp)
+                            }
+                            if (room.optString("owner") == currentUser) {
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        try {
+                                            novaRequest("/api/voice-rooms/" + room.optLong("id"), "DELETE", token = token)
+                                            onRoomsChanged(); onNotice("اتاق حذف شد")
+                                        } catch (e: Exception) { onNotice(e.message ?: "حذف اتاق ناموفق بود") }
+                                    }
+                                }) { Icon(Icons.Filled.Delete, "حذف اتاق", tint = Color(0xFFCC4D59)) }
+                            } else {
+                                Button(onClick = { joining = room.optLong("id") }) { Text("ورود") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("ساخت اتاق گفت‌وگوی صوتی") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(roomName, { roomName = it.take(32) }, label = { Text("نام اتاق") }, singleLine = true)
+                    OutlinedTextField(roomPassword, { roomPassword = it.take(64) }, label = { Text("رمز اتاق (اختیاری)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            novaRequest("/api/voice-rooms", "POST", JSONObject().put("name",roomName.trim()).put("password",roomPassword), token)
+                            showCreate = false; roomName = ""; roomPassword = ""
+                            onRoomsChanged(); onNotice("اتاق ساخته شد")
+                        } catch (e: Exception) { onNotice(e.message ?: "ساخت اتاق ناموفق بود") }
+                    }
+                }) { Text("ساخت") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("انصراف") } }
+        )
+    }
+    if (joining != null) {
+        var pass by remember(joining) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { joining = null },
+            title = { Text("ورود به اتاق") },
+            text = { OutlinedTextField(pass, { pass = it }, label = { Text("رمز اتاق") }, singleLine = true, visualTransformation = PasswordVisualTransformation()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = joining ?: return@TextButton
+                    scope.launch {
+                        try {
+                            novaRequest("/api/voice-rooms/" + id + "/join", "POST", JSONObject().put("password",pass), token)
+                            joining = null; onRoomsChanged()
+                            onNotice("عضویت در اتاق انجام شد؛ تماس چندنفره هنوز به موتور صوتی چندکاربره نیاز دارد.")
+                        } catch (e: Exception) { onNotice(e.message ?: "ورود به اتاق ناموفق بود") }
+                    }
+                }) { Text("ورود") }
+            },
+            dismissButton = { TextButton(onClick = { joining = null }) { Text("انصراف") } }
+        )
+    }
+}
+
 @Composable
 private fun NovaSticker(mediaId: String, token: String) {
     var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
@@ -320,6 +425,7 @@ private fun NovaRoot() {
     var showUpdateDialog by remember { mutableStateOf(false) }
     var updateDownloading by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
+    var voiceRooms by remember { mutableStateOf(listOf<JSONObject>()) }
     var showNewMessage by remember { mutableStateOf(false) }
     var filter by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
@@ -341,6 +447,16 @@ private fun NovaRoot() {
     var dialogDescription by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val scheme = if (dark) darkColorScheme(primary = Color(0xFF55C9BE), background = Color(0xFF101B22), surface = Color(0xFF192832), onSurface = Color(0xFFEAF2F4), onBackground = Color(0xFFEAF2F4)) else lightColorScheme(primary = Teal, background = Canvas, surface = White, onSurface = Ink, onBackground = Ink)
+
+    fun loadVoiceRooms() {
+        val auth = token ?: return
+        scope.launch {
+            try {
+                val rows = JSONArray(novaRequest("/api/voice-rooms", token = auth))
+                voiceRooms = (0 until rows.length()).map { rows.getJSONObject(it) }
+            } catch (e: Exception) { notice = e.message ?: "دریافت اتاق‌ها ناموفق بود" }
+        }
+    }
 
     fun loadHome() {
         val auth = token ?: return
@@ -606,13 +722,17 @@ private fun NovaRoot() {
                         NavigationBarItem(selected = tab == 1, onClick = { tab = 1; loadHome() }, icon = { Icon(Icons.Filled.People, null) }, label = { Text(if (language == "en") "Groups" else "گروه‌ها") })
                         NavigationBarItem(selected = tab == 2, onClick = { tab = 2; loadHome() }, icon = { Icon(Icons.Filled.Campaign, null) }, label = { Text(if (language == "en") "Channels" else "کانال‌ها") })
                         NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text(if (language == "en") "Settings" else "تنظیمات") })
+                        NavigationBarItem(selected = tab == 4, onClick = { tab = 4; loadVoiceRooms() }, icon = { Icon(Icons.Filled.HeadsetMic, null) }, label = { Text("اتاق صوتی") })
                     }
                 },
                 floatingActionButton = {
-                    if (tab != 3) FloatingActionButton(onClick = { showNewMessage = true }, containerColor = Teal, contentColor = White, shape = CircleShape) { Icon(Icons.Filled.AddComment, "پیام جدید") }
+                    if (tab != 3 && tab != 4) FloatingActionButton(onClick = { showNewMessage = true }, containerColor = Teal, contentColor = White, shape = CircleShape) { Icon(Icons.Filled.AddComment, "پیام جدید") }
                 }
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
+                    if (tab == 4) {
+                        VoiceRoomsScreen(rooms = voiceRooms, token = token.orEmpty(), currentUser = me, onRefresh = { loadVoiceRooms() }, onNotice = { notice = it }, onRoomsChanged = { loadVoiceRooms() })
+                    } else {
                     Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08B9F5), Color(0xFF5636E8), Color(0xFFB13CF0))), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Text("N", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black) }
                         Spacer(Modifier.width(11.dp))
@@ -670,6 +790,7 @@ private fun NovaRoot() {
                             prefs.edit().remove("auth_token").apply()
                             token = null; active = null; chats = emptyList(); groups = emptyList(); channels = emptyList()
                         })
+                    }
                     }
                 }
             }
