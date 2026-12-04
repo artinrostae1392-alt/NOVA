@@ -1530,6 +1530,14 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (profileLoading) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Teal)
                     Text("@" + chat.id, color = Muted)
+                    if (profileData?.has("online") == true) {
+                        val isOnline = profileData?.optBoolean("online") == true
+                        val lastAt = profileData?.optLong("lastSeenAt") ?: 0L
+                        val statusText = if (isOnline) "آنلاین" else if (lastAt > 0L) "آخرین بازدید: " + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastAt)) else "آخرین بازدید نامشخص"
+                        Text(statusText, color = if (isOnline) Color(0xFF219653) else Muted, fontSize = 12.sp)
+                    } else if (profileData != null) {
+                        Text("وضعیت آنلاین و آخرین بازدید مخفی است.", color = Muted, fontSize = 12.sp)
+                    }
                     val bioText = profileData?.optString("bio").orEmpty()
                     if (bioText.isNotBlank()) Text(bioText, color = Ink, fontSize = 14.sp)
                     if (profileData?.optBoolean("owner") == true) Text("مدیر رسمی NOVA", color = Color(0xFF2795E9), fontWeight = FontWeight.SemiBold)
