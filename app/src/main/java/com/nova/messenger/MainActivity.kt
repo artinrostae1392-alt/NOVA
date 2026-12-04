@@ -487,8 +487,9 @@ private fun NovaRoot() {
                 channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                 prefs.edit().putString("cache_channels", ca.toString()).apply()
                 notice = ""
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 serverOnline = false
+                notice = "اتصال به سرور برقرار نیست: " + (e.message ?: "خطای ناشناخته") + " — وضعیت سرور و نشانی آن را بررسی کن."
                 try {
                     val d = JSONArray(prefs.getString("cache_chats", "[]"))
                     chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage"), verified = o.optBoolean("verified")) }
@@ -991,7 +992,10 @@ private fun NewMessageScreen(
                     val username = a.getJSONObject(i).optString("username")
                     NovaChat(username, a.getJSONObject(i).optString("displayName").ifBlank { username } + " · @" + username, "شروع گفت‌وگوی خصوصی", "direct")
                 }
-            } catch (_: Exception) { foundUsers = emptyList() }
+            } catch (e: Exception) {
+                foundUsers = emptyList()
+                notice = e.message ?: "جست‌وجوی کاربران ناموفق بود؛ اتصال سرور را بررسی کن."
+            }
             searchBusy = false
         }
     }
