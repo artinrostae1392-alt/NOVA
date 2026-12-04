@@ -158,6 +158,23 @@ private suspend fun uploadNovaStream(
     }
 }
 
+private suspend fun uploadNovaBytes(context: Context, bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
+    if (bytes.isEmpty()) throw IllegalStateException("فایل خالی است")
+    val temp = File.createTempFile("nova-upload-", ".tmp", context.cacheDir)
+    try {
+        withContext(Dispatchers.IO) { temp.outputStream().use { it.write(bytes) } }
+        val result = uploadNovaStream(
+            context, Uri.fromFile(temp), name, mime, chat.type,
+            if (chat.type == "direct") "" else chat.id,
+            if (chat.type == "direct") chat.id else "",
+            token, asSticker
+        )
+        return result.optString("mediaId")
+    } finally {
+        temp.delete()
+    }
+}
+
 private suspend fun uploadNovaAvatar(context: Context, uri: Uri, chat: NovaChat, token: String): String {
     if (chat.type != "group" && chat.type != "channel") throw IllegalStateException("تصویر فقط برای گروه یا کانال قابل تنظیم است")
     val mime = context.contentResolver.getType(uri) ?: ""
@@ -1022,7 +1039,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             sendingMedia = true
             scope.launch {
                 try {
-                    uploadNovaBytes(withContext(Dispatchers.IO) { file.readBytes() }, file.name, "audio/mp4", chat, token)
+                    uploadNovaStream(context, Uri.fromFile(file), file.name, "audio/mp4", chat.type, if (chat.type == "direct") "" else chat.id, if (chat.type == "direct") chat.id else "", token).optString("mediaId")
                     mediaNotice = "ویس ارسال شد"
                     onRefresh()
                 } catch (e: Exception) { mediaNotice = e.message ?: "ارسال ویس ناموفق بود" }
@@ -1213,7 +1230,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                 scope.launch {
                                     try {
                                         val (bytes, mime) = downloadNovaSticker(savedId, token)
-                                        uploadNovaBytes(bytes, "sticker-$savedId", mime, chat, token, asSticker = true)
+                                        uploadNovaBytes(context, bytes, "sticker-$savedId", mime, chat, token, asSticker = true)
                                         mediaNotice = "استیکر ارسال شد"
                                         onRefresh()
                                     } catch (e: Exception) { mediaNotice = e.message ?: "ارسال استیکر ناموفق بود" }
