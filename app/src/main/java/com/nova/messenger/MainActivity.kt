@@ -103,7 +103,7 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
     } finally { connection.disconnect() }
 }
 
-private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false, val avatarMediaId: String = "", val joined: Boolean = true)
+private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false, val avatarMediaId: String = "", val joined: Boolean = true, val owner: Boolean = false)
 private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false, val replyToId: Long = 0L, val replyText: String = "", val replySender: String = "", val read: Boolean = false)
 
 private suspend fun uploadNovaStream(
@@ -476,7 +476,7 @@ private fun NovaRoot() {
                 val direct = JSONArray(novaRequest("/api/chats", token = auth))
                 chats = (0 until direct.length()).map { i ->
                     val o = direct.getJSONObject(i)
-                    NovaChat(o.optString("username"), o.optString("displayName").ifBlank { o.optString("username") }, o.optString("lastMessage"), verified = o.optBoolean("verified"))
+                    NovaChat(o.optString("username"), o.optString("displayName").ifBlank { o.optString("username") }, o.optString("lastMessage"), verified = o.optBoolean("verified"), owner = o.optBoolean("owner"))
                 }
                 chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support", verified = true), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                 prefs.edit().putString("cache_chats", direct.toString()).apply()
@@ -492,7 +492,7 @@ private fun NovaRoot() {
                 notice = "اتصال به سرور برقرار نیست: " + (e.message ?: "خطای ناشناخته") + " — وضعیت سرور و نشانی آن را بررسی کن."
                 try {
                     val d = JSONArray(prefs.getString("cache_chats", "[]"))
-                    chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage"), verified = o.optBoolean("verified")) }
+                    chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage"), verified = o.optBoolean("verified"), owner = o.optBoolean("owner")) }
                     chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support"), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
                     groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
@@ -1152,6 +1152,9 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
                     if (chat.verified || chat.type == "support") {
                         Icon(Icons.Filled.Verified, "تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(15.dp))
                     }
+                    if (chat.owner) Surface(color = Color(0xFFE9E4FF), shape = RoundedCornerShape(6.dp)) {
+                        Text("مالک برنامه", color = Color(0xFF6549B8), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                    }
                     Spacer(Modifier.weight(1f))
                     if (chat.type == "group" || chat.type == "channel") {
                         Surface(color = if (isDark) Color(0xFF294B68) else Color(0xFFE7F2FF), shape = RoundedCornerShape(8.dp)) {
@@ -1389,7 +1392,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
                                 Text(if (msg.sender == "official_support") "پشتیبانی رسمی" else msg.senderName.ifBlank { msg.sender }, color = if (msg.sender == "official_support") Color(0xFF2478D4) else Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                if (msg.owner) Surface(color = Color(0xFFE9E4FF), shape = RoundedCornerShape(5.dp)) { Text("OWNER", color = Color(0xFF6549B8), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) }
+                                if (msg.owner) Surface(color = Color(0xFFE9E4FF), shape = RoundedCornerShape(5.dp)) { Text("مالک برنامه", color = Color(0xFF6549B8), fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)) }
                             }
                             if (stickerId != null) {
                                 NovaSticker(stickerId, token)
@@ -1568,7 +1571,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     }
                     val bioText = profileData?.optString("bio").orEmpty()
                     if (bioText.isNotBlank()) Text(bioText, color = Ink, fontSize = 14.sp)
-                    if (profileData?.optBoolean("owner") == true) Text("مدیر رسمی NOVA", color = Color(0xFF2795E9), fontWeight = FontWeight.SemiBold)
+                    if (profileData?.optBoolean("owner") == true) Surface(color = Color(0xFFE9E4FF), shape = RoundedCornerShape(7.dp)) { Text("مالک برنامه", color = Color(0xFF6549B8), fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) }
                     val tags = profileData?.optJSONArray("tags")
                     if (tags != null && tags.length() > 0) {
                         Text((0 until tags.length()).joinToString(" · ") { tags.optString(it) }, color = Muted, fontSize = 12.sp)
