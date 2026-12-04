@@ -106,41 +106,77 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
 private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false, val avatarMediaId: String = "")
 private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false)
 
-private suspend fun uploadNovaBytes(bytes: ByteArray, name: String, mime: String, chat: NovaChat, token: String, asSticker: Boolean = false): String {
-    if (asSticker && !mime.startsWith("image/")) throw IllegalStateException("استیکر باید تصویر باشد.")
+private suspend fun uploadNovaStream(
+    context: Context,
+    uri: Uri,
+    name: String,
+    mime: String,
+    targetType: String,
+    targetId: String,
+    recipient: String,
+    token: String,
+    asSticker: Boolean = false
+): JSONObject = withContext(Dispatchers.IO) {
     if (mime.isBlank()) throw IllegalStateException("نوع فایل مشخص نیست")
-    if (bytes.isEmpty() || bytes.size > 10 * 1024 * 1024) throw IllegalStateException("حجم فایل باید کمتر از ۱۰ مگابایت باشد.")
-    val body = JSONObject()
-        .put("targetType", chat.type)
-        .put("targetId", if (chat.type == "direct") "" else chat.id)
-        .put("recipient", if (chat.type == "direct") chat.id else "")
-        .put("name", name.take(80))
-        .put("mime", mime)
-        .put("asSticker", asSticker)
-        .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
-    return novaRequest("/api/media", "POST", body, token)
+    if (asSticker && !mime.startsWith("image/")) throw IllegalStateException("استیکر باید تصویر باشد.")
+    val query = listOf(
+        "targetType" to targetType,
+        "targetId" to targetId,
+        "recipient" to recipient,
+        "name" to name.take(80),
+        "mime" to mime,
+        "asSticker" to asSticker.toString()
+    ).joinToString("&") { (key,value) ->
+        java.net.URLEncoder.encode(key,"UTF-8") + "=" + java.net.URLEncoder.encode(value,"UTF-8")
+    }
+    val connection = URL(NOVA_API + "/api/media/stream?" + query).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 0
+        connection.setRequestProperty("Content-Type", mime)
+        connection.setRequestProperty("Authorization", "Bearer " + token)
+        connection.doOutput = true
+        connection.setChunkedStreamingMode(64 * 1024)
+        val source = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("خواندن فایل ممکن نشد")
+        source.use { input ->
+            connection.outputStream.use { output ->
+                input.copyTo(output, 64 * 1024)
+            }
+        }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
+        if (code !in 200..299) {
+            val error = JSONObject(response)
+            throw IllegalStateException(error.optString("error","خطا در ارسال فایل"))
+        }
+        JSONObject(response)
+    } finally {
+        connection.disconnect()
+    }
 }
 
 private suspend fun uploadNovaAvatar(context: Context, uri: Uri, chat: NovaChat, token: String): String {
     if (chat.type != "group" && chat.type != "channel") throw IllegalStateException("تصویر فقط برای گروه یا کانال قابل تنظیم است")
     val mime = context.contentResolver.getType(uri) ?: ""
     if (!mime.startsWith("image/")) throw IllegalStateException("تصویر پروفایل باید عکس باشد")
-    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf() }
-    if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024) throw IllegalStateException("حجم تصویر باید کمتر از ۵ مگابایت باشد")
-    val body = JSONObject().put("targetType", chat.type + "_avatar").put("targetId", chat.id)
-        .put("recipient", "").put("name", "profile-image").put("mime", mime)
-        .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
-    return JSONObject(novaRequest("/api/media", "POST", body, token)).optString("mediaId")
+    val name = "profile-image"
+    val result = uploadNovaStream(context,uri,name,mime,chat.type + "_avatar",chat.id,"",token)
+    return result.optString("mediaId")
 }
 
 private suspend fun uploadNovaMedia(context: Context, uri: Uri, chat: NovaChat, token: String, asSticker: Boolean = false): String {
     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-    val bytes = withContext(Dispatchers.IO) {
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalStateException("خواندن فایل ممکن نشد")
-    }
     val name = uri.lastPathSegment?.substringAfterLast('/')?.take(80)?.ifBlank { "attachment" } ?: "attachment"
-    return uploadNovaBytes(bytes, name, mime, chat, token, asSticker)
+    val result = uploadNovaStream(
+        context,uri,name,mime,chat.type,
+        if (chat.type == "direct") "" else chat.id,
+        if (chat.type == "direct") chat.id else "",
+        token,asSticker
+    )
+    return result.optString("mediaId")
 }
 
 @Composable
