@@ -103,7 +103,7 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
     } finally { connection.disconnect() }
 }
 
-private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false, val avatarMediaId: String = "")
+private data class NovaChat(val id: String, val name: String, val preview: String = "", val type: String = "direct", val members: Int = 0, val verified: Boolean = false, val avatarMediaId: String = "", val joined: Boolean = true)
 private data class NovaMessage(val id: Long, val sender: String, val text: String, val time: Long, val senderName: String = "", val verified: Boolean = false, val owner: Boolean = false)
 
 private suspend fun uploadNovaStream(
@@ -445,6 +445,7 @@ private fun NovaRoot() {
     var dialog by remember { mutableStateOf("") }
     var dialogName by remember { mutableStateOf("") }
     var dialogDescription by remember { mutableStateOf("") }
+    var dialogMembers by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val scheme = if (dark) darkColorScheme(primary = Color(0xFF55C9BE), background = Color(0xFF101B22), surface = Color(0xFF192832), onSurface = Color(0xFFEAF2F4), onBackground = Color(0xFFEAF2F4)) else lightColorScheme(primary = Teal, background = Canvas, surface = White, onSurface = Ink, onBackground = Ink)
 
@@ -480,7 +481,7 @@ private fun NovaRoot() {
                 chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support", verified = true), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                 prefs.edit().putString("cache_chats", direct.toString()).apply()
                 val ga = JSONArray(novaRequest("/api/groups", token = auth))
-                groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
+                groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                 prefs.edit().putString("cache_groups", ga.toString()).apply()
                 val ca = JSONArray(novaRequest("/api/channels", token = auth))
                 channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
@@ -493,7 +494,7 @@ private fun NovaRoot() {
                     chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage"), verified = o.optBoolean("verified")) }
                     chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support"), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
-                    groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
+                    groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                     val ch = JSONArray(prefs.getString("cache_channels", "[]"))
                     channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
                 } catch (_: Exception) { }
@@ -654,7 +655,7 @@ private fun NovaRoot() {
         } else if (callTarget != null) {
             CallPreviewScreen(chat = callTarget!!, mode = callMode, serverUrl = serverUrl, token = token.orEmpty(), isIncoming = isIncomingCall, onBack = { callTarget = null; isIncomingCall = false }, onNotice = { notice = it })
         } else if (showNewMessage) {
-            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), english = language == "en", featureFlags = featureFlags, onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = "" }, onOpenChat = { chat ->
+            NewMessageScreen(chats = (chats + groups + channels).distinctBy { it.type + ":" + it.id }, token = token.orEmpty(), english = language == "en", featureFlags = featureFlags, onBack = { showNewMessage = false; forwardMessage = null }, onCreateGroup = { dialog = "group"; dialogName = ""; dialogDescription = ""; dialogMembers = "" }, onCreateChannel = { dialog = "channel"; dialogName = ""; dialogDescription = ""; dialogMembers = "" }, onOpenChat = { chat ->
                 showNewMessage = false
                 val forwarded = forwardMessage
                 forwardMessage = null
@@ -760,8 +761,19 @@ private fun NovaRoot() {
                             LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
                                 items(shown) { chat ->
                                     ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty()) {
-                                        active = chat
-                                        notice = ""
+                                        if (chat.type == "group" && !chat.joined) {
+                                            scope.launch {
+                                                try {
+                                                    novaRequest("/api/groups/" + chat.id + "/join", "POST", JSONObject(), token)
+                                                    loadHome()
+                                                    active = chat.copy(joined = true)
+                                                    notice = ""
+                                                } catch (e: Exception) { notice = e.message ?: "عضویت در گروه ناموفق بود" }
+                                            }
+                                        } else {
+                                            active = chat
+                                            notice = ""
+                                        }
                                     }
                                 }
                             }
@@ -859,6 +871,7 @@ private fun NovaRoot() {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(dialogName, { dialogName = it }, label = { Text(if (dialog == "chat") "نام کاربری مخاطب" else "نام") }, singleLine = true)
+                        if (dialog == "group") OutlinedTextField(dialogMembers, { dialogMembers = it }, label = { Text("نام کاربری اعضا (با ویرگول جدا کن؛ اختیاری)") }, minLines = 2)
                         if (dialog == "channel") OutlinedTextField(dialogDescription, { dialogDescription = it }, label = { Text("توضیحات کانال") })
                     }
                 },
@@ -874,12 +887,16 @@ private fun NovaRoot() {
                                     active = NovaChat(name.lowercase(), name.lowercase())
                                 } else if (kind == "group") {
                                     val o = JSONObject(novaRequest("/api/groups", "POST", JSONObject().put("name", name), token))
-                                    active = NovaChat(o.optString("id"), name, "گروه", "group")
+                                    val groupId = o.optString("id")
+                                    val membersToAdd = dialogMembers.split(',', '،', ';').map { it.trim().removePrefix("@").lowercase() }.filter { it.isNotBlank() }.distinct()
+                                    membersToAdd.forEach { member -> novaRequest("/api/groups/$groupId/members", "POST", JSONObject().put("username", member), token) }
+                                    active = NovaChat(groupId, name, "گروه", "group", members = membersToAdd.size + 1)
                                 } else {
                                     val o = JSONObject(novaRequest("/api/channels", "POST", JSONObject().put("name", name).put("description", dialogDescription), token))
                                     active = NovaChat(o.optString("id"), name, dialogDescription, "channel")
                                 }
                                 dialog = ""
+                                dialogMembers = ""
                                 loadHome()
                             } catch (e: Exception) { notice = e.message ?: "عملیات ناموفق بود" }
                             busy = false
@@ -966,7 +983,7 @@ private fun NewMessageScreen(
                 val a = JSONArray(novaRequest("/api/users/search?q=" + Uri.encode(q), token = token))
                 foundUsers = (0 until a.length()).map { i ->
                     val username = a.getJSONObject(i).optString("username")
-                    NovaChat(username, username, "شروع گفت‌وگوی خصوصی", "direct")
+                    NovaChat(username, a.getJSONObject(i).optString("displayName").ifBlank { username } + " · @" + username, "شروع گفت‌وگوی خصوصی", "direct")
                 }
             } catch (_: Exception) { foundUsers = emptyList() }
             searchBusy = false
@@ -989,13 +1006,13 @@ private fun NewMessageScreen(
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
             Column {
-                if (featureFlags.optBoolean("groups", true)) Row(Modifier.fillMaxWidth().clickable(onClick = onCreateGroup).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable(onClick = onCreateGroup).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).background(Color(0xFFE5F3FF), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.GroupAdd, null, tint = Color(0xFF168FE5), modifier = Modifier.size(24.dp)) }
                     Spacer(Modifier.width(14.dp))
                     Text(if (english) "New group" else "گروه جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
-                if (featureFlags.optBoolean("groups", true) && featureFlags.optBoolean("channels", true)) HorizontalDivider(color = Color(0xFFF0F1F5), modifier = Modifier.padding(start = 72.dp))
-                if (featureFlags.optBoolean("channels", true)) Row(Modifier.fillMaxWidth().clickable(onClick = onCreateChannel).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalDivider(color = Color(0xFFF0F1F5), modifier = Modifier.padding(start = 72.dp))
+                Row(Modifier.fillMaxWidth().clickable(onClick = onCreateChannel).padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).background(Color(0xFFE8F8EE), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Campaign, null, tint = Color(0xFF28B85A), modifier = Modifier.size(24.dp)) }
                     Spacer(Modifier.width(14.dp))
                     Text(if (english) "New channel" else "کانال جدید", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -1005,7 +1022,7 @@ private fun NewMessageScreen(
         Spacer(Modifier.height(18.dp))
         Text(if (english) "Contacts" else "مخاطبان اخیر", color = Color(0xFF278CB9), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         OutlinedTextField(
-            value = search, onValueChange = { search = it },
+            value = search, onValueChange = { search = it; foundUsers = emptyList() },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
             placeholder = { Text(if (english) "Search by username" else "جست‌وجوی مخاطب") },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Muted) },
