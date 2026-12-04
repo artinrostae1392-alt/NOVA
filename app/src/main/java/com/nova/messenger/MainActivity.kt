@@ -1962,11 +1962,12 @@ private fun EmptyState(title: String, subtitle: String) {
 @Composable
 private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, bio: String, dark: Boolean, language: String, onLanguage: (String) -> Unit, onDark: (Boolean) -> Unit, onSaveProfile: (String, String, String) -> Unit, busy: Boolean, serverUrl: String, token: String?, onPrivacyStatus: (String) -> Unit, onSaveServerUrl: (String) -> Unit, onLogout: () -> Unit) {
     val english = language == "en"
+    var page by remember { mutableStateOf("home") }
     var editedName by remember(displayName) { mutableStateOf(displayName) }
     var editedPhone by remember(phoneNumber) { mutableStateOf(phoneNumber) }
     var editedBio by remember(bio) { mutableStateOf(bio) }
     var editedServerUrl by remember(serverUrl) { mutableStateOf(serverUrl) }
-    val privacyScope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
     var privacyLoading by remember { mutableStateOf(false) }
     var privacySaving by remember { mutableStateOf(false) }
     var lastSeenPrivacy by remember { mutableStateOf("everyone") }
@@ -1986,189 +1987,163 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
                 readReceiptsPrivacy = data.optBoolean("readReceipts", true)
                 forwardProtectionPrivacy = data.optBoolean("forwardProtection", false)
             } catch (e: Exception) {
-                onPrivacyStatus("بارگذاری تنظیمات حریم خصوصی ناموفق بود: ${e.message ?: "خطای سرور"}")
+                onPrivacyStatus("بارگذاری حریم خصوصی ناموفق بود: ${e.message ?: "خطای سرور"}")
             } finally { privacyLoading = false }
         }
     }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F2FF))) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).background(Color(0xFF3390EC), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Settings, null, tint = White, modifier = Modifier.size(24.dp))
+    val title = when(page) {
+        "profile" -> if (english) "Edit profile" else "ویرایش پروفایل"
+        "privacy" -> if (english) "Privacy and security" else "حریم خصوصی و امنیت"
+        "appearance" -> if (english) "Appearance" else "ظاهر برنامه"
+        "language" -> if (english) "Language" else "زبان"
+        "connection" -> if (english) "Connection" else "اتصال به سرور"
+        "data" -> if (english) "Data and storage" else "داده و حافظه"
+        else -> if (english) "Settings" else "تنظیمات"
+    }
+    @Composable fun Entry(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, detail: String, onClick: () -> Unit, tint: Color = Color(0xFF3390EC)) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).background(tint.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(detail, color = Muted, fontSize = 11.sp, maxLines = 1)
+            }
+            Icon(Icons.Filled.ChevronLeft, null, tint = Muted)
+        }
+    }
+    @Composable fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), colors = CardDefaults.cardColors(containerColor = White), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+            Column(content = content)
+        }
+    }
+    @Composable fun Choice(label: String, value: String, onChange: (String) -> Unit) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, color = Ink, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("everyone" to (if (english) "Everybody" else "همه"), "contacts" to (if (english) "Contacts" else "مخاطبین"), "nobody" to (if (english) "Nobody" else "هیچ‌کس")).forEach { (key, text) ->
+                    FilterChip(selected = value == key, onClick = { onChange(key) }, label = { Text(text, fontSize = 10.sp) }, modifier = Modifier.weight(1f))
                 }
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(if (english) "Settings" else "تنظیمات NOVA", fontSize = 21.sp, color = Ink, fontWeight = FontWeight.Bold)
-                    Text(if (english) "Account, privacy and app preferences" else "حساب کاربری، حریم خصوصی و تنظیمات برنامه", fontSize = 11.sp, color = Muted)
-                }
-                Icon(Icons.Filled.ChevronLeft, null, tint = Teal)
             }
         }
-        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(56.dp).background(Teal, CircleShape), contentAlignment = Alignment.Center) { Text(editedName.ifBlank { username }.take(1).uppercase(), color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold) }
-                    Spacer(Modifier.width(13.dp))
-                    Column { Text(editedName.ifBlank { "نام نمایشی" }, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text((if (english) "Username: @" else "شناسه حساب: @") + username, color = Muted, fontSize = 12.sp) }
-                }
-                HorizontalDivider()
-                Text(if (english) "Profile" else "پروفایل", color = Ink, fontWeight = FontWeight.Bold)
-                OutlinedTextField(editedName, { editedName = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(if (english) "Display name" else "اسم نمایشی") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(editedBio, { editedBio = it.take(160) }, Modifier.fillMaxWidth(), label = { Text(if (english) "Bio" else "بیوگرافی") }, placeholder = { Text(if (english) "A little about you…" else "چند کلمه درباره خودت…") }, minLines = 2, maxLines = 3, shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(editedPhone, { editedPhone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text(if (english) "Phone (optional)" else "شماره تلفن (اختیاری)") }, placeholder = { Text("+98912...") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                Text(if (english) "Your phone number is not public." else "شماره تلفن فقط در حساب خودت نمایش داده می‌شود و برای دیگر کاربران عمومی نیست.", color = Muted, fontSize = 11.sp)
-                Button(onClick = { onSaveProfile(editedName.trim(), editedPhone.trim(), editedBio.trim()) }, enabled = !busy && editedName.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
-                    Icon(Icons.Filled.Save, null); Spacer(Modifier.width(7.dp)); Text(if (busy) { if (english) "Saving…" else "در حال ذخیره…" } else { if (english) "Save changes" else "ذخیره تغییرات" })
-                }
+    }
+    Column(Modifier.fillMaxSize().background(if (dark) Color(0xFF101923) else Color(0xFFF1F3F5)).verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth().background(if (dark) Color(0xFF192635) else Color.White).padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (page != "home") IconButton(onClick = { page = "home" }) { Icon(Icons.Filled.ArrowBack, null, tint = if (dark) White else Ink) }
+            Column(Modifier.weight(1f).padding(start = if (page == "home") 16.dp else 0.dp)) {
+                Text(title, color = if (dark) White else Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                if (page == "home") Text("تنظیمات حساب و برنامه", color = Muted, fontSize = 11.sp)
             }
         }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(if (english) "Server connection" else "اتصال به سرور", color = Ink, fontWeight = FontWeight.Bold)
-                OutlinedTextField(editedServerUrl, { editedServerUrl = it }, Modifier.fillMaxWidth(), label = { Text("نشانی سرور NOVA") }, placeholder = { Text("http://192.168.1.10:8787") }, singleLine = true)
-                Text(if (english) "Enter the host phone's IP address and port 8787." else "برای سروری که روی گوشی دیگری اجرا می‌شود، IP همان گوشی و درگاه 8787 را وارد کن.", color = Muted, fontSize = 11.sp)
-                OutlinedButton(onClick = { onSaveServerUrl(editedServerUrl) }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Save server address" else "ذخیره نشانی سرور") }
-            }
-        }
-        val callPrefs = LocalContext.current.getSharedPreferences("nova_session", Context.MODE_PRIVATE)
-        var editedTurnUrls by remember { mutableStateOf(callPrefs.getString("turn_urls", "").orEmpty()) }
-        var editedTurnUser by remember { mutableStateOf(callPrefs.getString("turn_username", "").orEmpty()) }
-        var editedTurnPassword by remember { mutableStateOf(callPrefs.getString("turn_password", "").orEmpty()) }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("تنظیمات تماس اینترنتی (TURN)", color = Ink, fontWeight = FontWeight.Bold)
-                Text("برای تماس مطمئن بین اینترنت‌های مختلف، اطلاعات TURN معتبر لازم است. این اطلاعات را از سرویس‌دهنده TURN بگیر؛ STUN به‌تنهایی کافی نیست.", color = Muted, fontSize = 11.sp)
-                OutlinedTextField(editedTurnUrls, { editedTurnUrls = it }, Modifier.fillMaxWidth(), label = { Text("نشانی‌های TURN") }, placeholder = { Text("turn:host:3478, turns:host:5349") }, minLines = 2)
-                OutlinedTextField(editedTurnUser, { editedTurnUser = it }, Modifier.fillMaxWidth(), label = { Text("نام کاربری TURN") }, singleLine = true)
-                OutlinedTextField(editedTurnPassword, { editedTurnPassword = it }, Modifier.fillMaxWidth(), label = { Text("رمز عبور TURN") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                Button(onClick = {
-                    val urls = editedTurnUrls.split(",", "\\n", ";").map { it.trim() }.filter { it.isNotBlank() }
-                    val valid = urls.all { it.startsWith("turn:") || it.startsWith("turns:") }
-                    if (urls.isNotEmpty() && (!valid || editedTurnUser.isBlank() || editedTurnPassword.isBlank())) {
-                        editedTurnUrls = urls.joinToString(", ")
-                    } else {
-                        callPrefs.edit().putString("turn_urls", urls.joinToString(","))
-                            .putString("turn_username", editedTurnUser.trim())
-                            .putString("turn_password", editedTurnPassword).apply()
+        Spacer(Modifier.height(12.dp))
+        if (page == "home") {
+            SectionCard {
+                Row(Modifier.fillMaxWidth().clickable { page = "profile" }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(58.dp).background(Color(0xFF3390EC), CircleShape), contentAlignment = Alignment.Center) {
+                        Text(displayName.ifBlank { username }.take(1).uppercase(), color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره تنظیمات تماس") }
-            }
-        }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.DarkMode, null, tint = Teal)
-                Spacer(Modifier.width(12.dp))
-                Text(if (english) "Dark mode" else "حالت تاریک", Modifier.weight(1f), color = Ink)
-                Switch(dark, onDark)
-            }
-        }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (english) "Language" else "زبان برنامه", color = Ink, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !english, onClick = { onLanguage("fa") }, label = { Text("فارسی") })
-                    FilterChip(selected = english, onClick = { onLanguage("en") }, label = { Text("English") })
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(displayName.ifBlank { username }, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("@$username", color = Muted, fontSize = 12.sp)
+                    }
+                    Icon(Icons.Filled.ChevronLeft, null, tint = Muted)
                 }
             }
-        }
-
-        val settingsPrefs = LocalContext.current.getSharedPreferences("nova_settings", Context.MODE_PRIVATE)
-        var notificationsEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("notifications_enabled", true)) }
-        var messagePreview by remember { mutableStateOf(settingsPrefs.getBoolean("message_preview", true)) }
-        var soundEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("sound_enabled", true)) }
-        var vibrationEnabled by remember { mutableStateOf(settingsPrefs.getBoolean("vibration_enabled", true)) }
-        var inAppSounds by remember { mutableStateOf(settingsPrefs.getBoolean("in_app_sounds", true)) }
-        var autoDownloadPhotos by remember { mutableStateOf(settingsPrefs.getBoolean("auto_download_photos", true)) }
-        var autoDownloadVideos by remember { mutableStateOf(settingsPrefs.getBoolean("auto_download_videos", false)) }
-        var saveToGallery by remember { mutableStateOf(settingsPrefs.getBoolean("save_to_gallery", false)) }
-        var fontScale by remember { mutableFloatStateOf(settingsPrefs.getFloat("font_scale", 1f)) }
-        var sendByEnter by remember { mutableStateOf(settingsPrefs.getBoolean("send_by_enter", false)) }
-        var archiveOnMute by remember { mutableStateOf(settingsPrefs.getBoolean("archive_muted", false)) }
-        var privacyInfo by remember { mutableStateOf(false) }
-        var devicesInfo by remember { mutableStateOf(false) }
-        fun saveBool(key: String, value: Boolean) { settingsPrefs.edit().putBoolean(key, value).apply() }
-        @Composable fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = Ink, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    Text(subtitle, color = Muted, fontSize = 10.sp)
-                }
-                Switch(checked = checked, onCheckedChange = onChecked)
+            Spacer(Modifier.height(12.dp))
+            SectionCard {
+                Entry(Icons.Filled.Person, if (english) "Edit profile" else "ویرایش پروفایل", if (english) "Name, phone and bio" else "نام، شماره تلفن و بیوگرافی", { page = "profile" })
+                HorizontalDivider(color = Color(0xFFE9EDF1), modifier = Modifier.padding(start = 68.dp))
+                Entry(Icons.Filled.Lock, if (english) "Privacy and security" else "حریم خصوصی و امنیت", if (english) "Last seen, phone and read receipts" else "آخرین بازدید، شماره و تیک خواندن", { page = "privacy" }, Color(0xFF26A269))
+                HorizontalDivider(color = Color(0xFFE9EDF1), modifier = Modifier.padding(start = 68.dp))
+                Entry(Icons.Filled.Palette, if (english) "Appearance" else "ظاهر برنامه", if (english) "Theme and display" else "پوسته و نمایش", { page = "appearance" }, Color(0xFF9B70D6))
+                HorizontalDivider(color = Color(0xFFE9EDF1), modifier = Modifier.padding(start = 68.dp))
+                Entry(Icons.Filled.Language, if (english) "Language" else "زبان", if (english) "فارسی / English" else "فارسی / انگلیسی", { page = "language" }, Color(0xFFDA9842))
+                HorizontalDivider(color = Color(0xFFE9EDF1), modifier = Modifier.padding(start = 68.dp))
+                Entry(Icons.Filled.Storage, if (english) "Data and storage" else "داده و حافظه", if (english) "Storage preferences" else "تنظیمات دریافت و ذخیره رسانه", { page = "data" }, Color(0xFF2D9CA6))
+                HorizontalDivider(color = Color(0xFFE9EDF1), modifier = Modifier.padding(start = 68.dp))
+                Entry(Icons.Filled.Wifi, if (english) "Connection" else "اتصال به سرور", serverUrl, { page = "connection" }, Color(0xFF5C91D6))
             }
-        }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (english) "Privacy and security" else "حریم خصوصی و امنیت", color = Ink, fontWeight = FontWeight.Bold)
-                if (privacyLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                @Composable fun PrivacyChoice(label: String, selected: String, onSelect: (String) -> Unit) {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(label, color = Ink, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("everyone" to (if (english) "Everybody" else "همه"), "contacts" to (if (english) "Contacts" else "مخاطبین"), "nobody" to (if (english) "Nobody" else "هیچ‌کس")).forEach { (value, title) ->
-                                FilterChip(selected = selected == value, onClick = { onSelect(value) }, label = { Text(title, fontSize = 11.sp) })
+            Spacer(Modifier.height(12.dp))
+            SectionCard {
+                Row(Modifier.fillMaxWidth().clickable(onClick = onLogout).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Logout, null, tint = Color(0xFFD34F5C))
+                    Spacer(Modifier.width(12.dp))
+                    Text(if (english) "Log out" else "خروج از حساب", color = Color(0xFFD34F5C), fontWeight = FontWeight.Medium)
+                }
+            }
+            Text("NOVA Messenger", color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(18.dp))
+        } else if (page == "profile") {
+            SectionCard {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(editedName, { editedName = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
+                    OutlinedTextField(editedBio, { editedBio = it.take(160) }, Modifier.fillMaxWidth(), label = { Text("بیوگرافی") }, minLines = 2, maxLines = 3)
+                    OutlinedTextField(editedPhone, { editedPhone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("شماره تلفن (اختیاری)") }, singleLine = true)
+                    Button(onClick = { onSaveProfile(editedName.trim(), editedPhone.trim(), editedBio.trim()) }, enabled = !busy && editedName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(if (busy) "در حال ذخیره…" else "ذخیره تغییرات") }
+                }
+            }
+        } else if (page == "privacy") {
+            SectionCard {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (privacyLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Choice("آخرین بازدید و وضعیت آنلاین", lastSeenPrivacy) { lastSeenPrivacy = it }
+                    Choice("نمایش شماره تلفن", phonePrivacy) { phonePrivacy = it }
+                    Choice("نمایش عکس پروفایل", photoPrivacy) { photoPrivacy = it }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("تیک خوانده‌شدن پیام", Modifier.weight(1f), color = Ink)
+                        Switch(readReceiptsPrivacy, { readReceiptsPrivacy = it })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("محافظت از پیام‌های فورواردشده", Modifier.weight(1f), color = Ink)
+                        Switch(forwardProtectionPrivacy, { forwardProtectionPrivacy = it })
+                    }
+                    Button(onClick = {
+                        if (token.isNullOrBlank()) onPrivacyStatus("ابتدا وارد حساب شو.")
+                        else {
+                            privacySaving = true
+                            scope.launch {
+                                try {
+                                    NOVA_API = serverUrl.trimEnd('/')
+                                    novaRequest("/api/privacy", "POST", JSONObject().put("lastSeen", lastSeenPrivacy).put("phoneVisibility", phonePrivacy).put("photoVisibility", photoPrivacy).put("readReceipts", readReceiptsPrivacy).put("forwardProtection", forwardProtectionPrivacy), token)
+                                    onPrivacyStatus("تنظیمات حریم خصوصی ذخیره شد.")
+                                } catch (e: Exception) { onPrivacyStatus(e.message ?: "ذخیره تنظیمات ناموفق بود") }
+                                finally { privacySaving = false }
                             }
                         }
-                    }
+                    }, enabled = !privacySaving && !privacyLoading, modifier = Modifier.fillMaxWidth()) { Text(if (privacySaving) "در حال ذخیره…" else "ذخیره تنظیمات") }
+                    Text("نمایش شماره، آخرین بازدید و تیک خوانده‌شدن توسط سرور اعمال می‌شوند. بعضی گزینه‌ها هنوز کامل فعال نیستند.", color = Muted, fontSize = 11.sp)
                 }
-                PrivacyChoice(if (english) "Last seen" else "آخرین بازدید", lastSeenPrivacy) { lastSeenPrivacy = it }
-                PrivacyChoice(if (english) "Phone number" else "نمایش شماره تلفن", phonePrivacy) { phonePrivacy = it }
-                PrivacyChoice(if (english) "Profile photo" else "عکس پروفایل", photoPrivacy) { photoPrivacy = it }
-                SettingSwitch(if (english) "Read receipts" else "تأیید خوانده‌شدن پیام", if (english) "Controls whether senders can see messages as read" else "اگر خاموش باشد، فرستنده تیک خوانده‌شدن نمی‌بیند", readReceiptsPrivacy) { readReceiptsPrivacy = it }
-                SettingSwitch(if (english) "Protect forwarded messages" else "محافظت از پیام‌های فورواردشده", if (english) "Stored as an account preference" else "فعلاً فقط به‌عنوان ترجیح حساب ذخیره می‌شود", forwardProtectionPrivacy) { forwardProtectionPrivacy = it }
-                Button(onClick = {
-                    if (token.isNullOrBlank()) onPrivacyStatus("برای ذخیره تنظیمات حریم خصوصی ابتدا وارد حساب شو.")
-                    else {
-                        privacySaving = true
-                        privacyScope.launch {
-                            try {
-                                NOVA_API = serverUrl.trimEnd('/')
-                                novaRequest("/api/privacy", "POST", JSONObject()
-                                    .put("lastSeen", lastSeenPrivacy)
-                                    .put("phoneVisibility", phonePrivacy)
-                                    .put("photoVisibility", photoPrivacy)
-                                    .put("readReceipts", readReceiptsPrivacy)
-                                    .put("forwardProtection", forwardProtectionPrivacy), token)
-                                onPrivacyStatus("تنظیمات حریم خصوصی در سرور ذخیره شد.")
-                            } catch (e: Exception) {
-                                onPrivacyStatus(e.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.")
-                            } finally { privacySaving = false }
-                        }
-                    }
-                }, enabled = !privacySaving && !privacyLoading, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (privacySaving) "در حال ذخیره…" else if (english) "Save privacy settings" else "ذخیره تنظیمات حریم خصوصی")
+            }
+        } else if (page == "appearance") {
+            SectionCard {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("حالت تاریک", color = Ink); Text("تغییر پوسته برنامه", color = Muted, fontSize = 11.sp) }
+                    Switch(dark, onDark)
                 }
-                Text(if (english) "Phone visibility, last seen and direct-message read receipts are enforced by the server. Profile-photo visibility and forwarding protection still need their features." else "نمایش شماره تلفن و آخرین بازدید و تیک خوانده‌شدن پیام خصوصی توسط سرور اعمال می‌شوند؛ محدودیت عکس پروفایل و محافظت فوروارد هنوز کامل نیست.", color = Muted, fontSize = 10.sp)
-                OutlinedButton(onClick = { devicesInfo = true }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Active sessions" else "دستگاه‌های متصل و نشست‌ها") }
+            }
+        } else if (page == "language") {
+            SectionCard {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = !english, onClick = { onLanguage("fa") }); Text("فارسی", color = Ink) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = english, onClick = { onLanguage("en") }); Text("English", color = Ink) }
+                }
+            }
+        } else if (page == "connection") {
+            SectionCard {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(editedServerUrl, { editedServerUrl = it }, Modifier.fillMaxWidth(), label = { Text("نشانی سرور NOVA") }, placeholder = { Text("http://127.0.0.1:8787") }, singleLine = true)
+                    Button(onClick = { onSaveServerUrl(editedServerUrl) }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره و اتصال مجدد") }
+                }
+            }
+        } else if (page == "data") {
+            SectionCard {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("تنظیمات دریافت خودکار رسانه در این نسخه هنوز به موتور دانلود متصل نشده‌اند.", color = Muted, fontSize = 12.sp)
+                    Text("برای جلوگیری از مصرف ناخواسته اینترنت، دریافت خودکار رسانه فعلاً خاموش است.", color = Ink, fontSize = 13.sp)
+                }
             }
         }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (english) "Chats and display" else "گفتگوها و نمایش", color = Ink, fontWeight = FontWeight.Bold)
-                Text(if (english) "Message text size" else "اندازه متن گفتگو", color = Ink, fontSize = 13.sp)
-                Slider(value = fontScale, onValueChange = { fontScale = it; settingsPrefs.edit().putFloat("font_scale", it).apply() }, valueRange = 0.85f..1.25f)
-                Text((fontScale * 100).toInt().toString() + "%", color = Muted, fontSize = 11.sp)
-                SettingSwitch(if (english) "Send with Enter" else "ارسال پیام با Enter", "ترجیح رفتار کلید Enter", sendByEnter) { sendByEnter = it; saveBool("send_by_enter", it) }
-                SettingSwitch(if (english) "Archive muted chats" else "بایگانی گفتگوهای بی‌صدا", "ترجیح بایگانی گفتگوهای بی‌صدا", archiveOnMute) { archiveOnMute = it; saveBool("archive_muted", it) }
-            }
-        }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (english) "Data and storage" else "داده و حافظه", color = Ink, fontWeight = FontWeight.Bold)
-                SettingSwitch(if (english) "Auto-download photos" else "دریافت خودکار عکس‌ها", "ترجیح ذخیره می‌شود؛ اتصال بخش دانلود لازم است", autoDownloadPhotos) { autoDownloadPhotos = it; saveBool("auto_download_photos", it) }
-                SettingSwitch(if (english) "Auto-download videos" else "دریافت خودکار ویدئوها", "ترجیح ذخیره می‌شود؛ اتصال بخش دانلود لازم است", autoDownloadVideos) { autoDownloadVideos = it; saveBool("auto_download_videos", it) }
-                SettingSwitch(if (english) "Save incoming media to gallery" else "ذخیره رسانه دریافتی در گالری", "ترجیح ذخیره می‌شود؛ اتصال بخش رسانه لازم است", saveToGallery) { saveToGallery = it; saveBool("save_to_gallery", it) }
-            }
-        }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (english) "Advanced" else "پیشرفته", color = Ink, fontWeight = FontWeight.Bold)
-                Text(if (english) "Account recovery, passcode lock, two-step verification, blocked users and session termination need secure server and local authentication flows." else "بازیابی حساب، قفل برنامه، تأیید دومرحله‌ای، کاربران مسدودشده و بستن نشست‌ها پس از پیاده‌سازی امن در سرور و احراز هویت محلی فعال می‌شوند.", color = Muted, fontSize = 11.sp)
-            }
-        }
-        if (privacyInfo) AlertDialog(onDismissRequest = { privacyInfo = false }, title = { Text("حریم خصوصی") }, text = { Text("تنظیمات آخرین بازدید، نمایش شماره تلفن و تیک خوانده‌شدن به سرور متصل‌اند. کنترل نمایش عکس پروفایل و جلوگیری از فوروارد هنوز کامل پیاده‌سازی نشده است.") }, confirmButton = { TextButton(onClick = { privacyInfo = false }) { Text("متوجه شدم") } })
-        if (devicesInfo) AlertDialog(onDismissRequest = { devicesInfo = false }, title = { Text("نشست‌های فعال") }, text = { Text("برای نمایش و بستن نشست‌های دیگر، سرور باید فهرست نشست‌های هر حساب و API لغو توکن را ارائه کند. این بخش هنوز متصل نشده است.") }, confirmButton = { TextButton(onClick = { devicesInfo = false }) { Text("بستن") } })
-
-        OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text(if (english) "Log out" else "خروج از حساب") }
-        Text("NOVA Messenger · نسخه 1.1.2", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(28.dp))
     }
 }
