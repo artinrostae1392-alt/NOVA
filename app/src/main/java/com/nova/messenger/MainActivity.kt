@@ -740,19 +740,19 @@ private fun NovaRoot() {
                     if (tab == 4) {
                         VoiceRoomsScreen(rooms = voiceRooms, token = token.orEmpty(), currentUser = me, onRefresh = { loadVoiceRooms() }, onNotice = { notice = it }, onRoomsChanged = { loadVoiceRooms() })
                     } else {
-                    Row(Modifier.fillMaxWidth().background(scheme.surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08B9F5), Color(0xFF5636E8), Color(0xFFB13CF0))), CircleShape), contentAlignment = Alignment.Center) { Text("N", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black) }
+                    Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Color.White, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Text("N", color = Teal, fontSize = 25.sp, fontWeight = FontWeight.Black) }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("NOVA", color = scheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                            Text("NOVA", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).background(if (serverOnline) Color(0xFF35B779) else Color(0xFFE09A42), CircleShape))
+                                Box(Modifier.size(7.dp).background(if (serverOnline) Color(0xFF7BE3B0) else Color(0xFFFFD18B), CircleShape))
                                 Spacer(Modifier.width(5.dp))
-                                Text(when { syncing -> "در حال همگام‌سازی"; !serverOnline -> "اتصال برقرار نیست"; else -> "آنلاین" }, color = Muted, fontSize = 11.sp)
+                                Text(when { syncing -> "در حال همگام‌سازی"; !serverOnline -> "اتصال برقرار نیست"; else -> "آنلاین" }, color = Color.White.copy(alpha = 0.88f), fontSize = 11.sp)
                             }
                         }
-                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = scheme.onSurface) }
-                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = scheme.onSurface) }
+                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Color.White) }
+                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل", tint = Color.White) }
                     }
                     if (tab != 3) {
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text("جست‌وجوی پیام، شخص یا گروه") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = CircleShape, colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = if (dark) Color(0xFF22313B) else Color(0xFFF0F3F5), focusedContainerColor = if (dark) Color(0xFF22313B) else Color(0xFFF0F3F5), unfocusedBorderColor = Color.Transparent, focusedBorderColor = Teal))
