@@ -484,7 +484,7 @@ private fun NovaRoot() {
                 groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                 prefs.edit().putString("cache_groups", ga.toString()).apply()
                 val ca = JSONArray(novaRequest("/api/channels", token = auth))
-                channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
+                channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                 prefs.edit().putString("cache_channels", ca.toString()).apply()
                 notice = ""
             } catch (_: Exception) {
@@ -496,7 +496,7 @@ private fun NovaRoot() {
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
                     groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                     val ch = JSONArray(prefs.getString("cache_channels", "[]"))
-                    channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId")) }
+                    channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                 } catch (_: Exception) { }
             } finally { syncing = false }
         }
@@ -761,14 +761,15 @@ private fun NovaRoot() {
                             LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
                                 items(shown) { chat ->
                                     ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty()) {
-                                        if (chat.type == "group" && !chat.joined) {
+                                        if ((chat.type == "group" || chat.type == "channel") && !chat.joined) {
                                             scope.launch {
                                                 try {
-                                                    novaRequest("/api/groups/" + chat.id + "/join", "POST", JSONObject(), token)
+                                                    val joinPath = if (chat.type == "group") "/api/groups/" + chat.id + "/join" else "/api/channels/" + chat.id + "/join"
+                                                    novaRequest(joinPath, "POST", JSONObject(), token)
                                                     loadHome()
                                                     active = chat.copy(joined = true)
                                                     notice = ""
-                                                } catch (e: Exception) { notice = e.message ?: "عضویت در گروه ناموفق بود" }
+                                                } catch (e: Exception) { notice = e.message ?: "عضویت ناموفق بود" }
                                             }
                                         } else {
                                             active = chat
