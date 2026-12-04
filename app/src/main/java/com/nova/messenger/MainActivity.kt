@@ -748,23 +748,21 @@ private fun NovaRoot() {
                     if (tab == 4) {
                         VoiceRoomsScreen(rooms = voiceRooms, token = token.orEmpty(), currentUser = me, onRefresh = { loadVoiceRooms() }, onNotice = { notice = it }, onRoomsChanged = { loadVoiceRooms() })
                     } else {
-                    Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(46.dp).background(Color.White, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                            Text("N", color = Teal, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                    Row(Modifier.fillMaxWidth().background(Teal).padding(start = 18.dp, end = 12.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                            Text("N", color = Teal, fontSize = 26.sp, fontWeight = FontWeight.Black)
                         }
                         Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("NOVA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(when (tab) { 1 -> "گروه‌ها"; 2 -> "کانال‌ها"; else -> "NOVA" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.3.sp)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(7.dp).background(if (serverOnline) Color(0xFF8AF0BD) else Color(0xFFFFD18B), CircleShape))
                                 Spacer(Modifier.width(6.dp))
                                 Text(when {
                                     syncing -> "در حال همگام‌سازی"
                                     !serverOnline -> "در انتظار اتصال"
-                                    tab == 1 -> "گروه‌های شما"
-                                    tab == 2 -> "کانال‌های شما"
                                     else -> "پیام‌رسان امن و سریع"
-                                }, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+                                }, color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp)
                             }
                         }
                         IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Color.White) }
@@ -774,7 +772,7 @@ private fun NovaRoot() {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                             placeholder = { Text("جست‌وجوی گفت‌وگو، شخص یا گروه", fontSize = 13.sp) },
                             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Muted) },
                             trailingIcon = {
@@ -783,7 +781,7 @@ private fun NovaRoot() {
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(24.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 unfocusedContainerColor = if (dark) Color(0xFF22313B) else Color(0xFFF0F3F5),
                                 focusedContainerColor = if (dark) Color(0xFF22313B) else Color(0xFFF0F3F5),
@@ -792,9 +790,24 @@ private fun NovaRoot() {
                             )
                         )
                         if (tab == 0) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 listOf("همه", "شخصی").forEachIndexed { index, label ->
-                                    FilterChip(selected = filter == index, onClick = { filter = index }, label = { Text(label) })
+                                    FilterChip(
+                                        selected = filter == index,
+                                        onClick = { filter = index },
+                                        label = { Text(label, fontWeight = if (filter == index) FontWeight.Bold else FontWeight.Medium) },
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFFDCEEFF),
+                                            selectedLabelColor = Color(0xFF1674C5),
+                                            containerColor = scheme.surface,
+                                            labelColor = Muted
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true, selected = filter == index,
+                                            borderColor = Color.Transparent, selectedBorderColor = Color.Transparent
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -1119,13 +1132,8 @@ private fun NewMessageScreen(
 
 @Composable
 private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            NovaAvatar(chat.avatarMediaId, token, chat.name, 56.dp)
-            if (chat.type == "direct" || chat.type == "support") {
-                Box(Modifier.align(Alignment.BottomEnd).size(13.dp).background(surface, CircleShape).padding(2.dp).background(Color(0xFF39B978), CircleShape))
-            }
-        }
+    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        NovaAvatar(chat.avatarMediaId, token, chat.name, 56.dp)
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1133,7 +1141,18 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
                 if (chat.verified || chat.type == "support") Icon(Icons.Filled.Verified, "تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(15.dp))
                 Spacer(Modifier.weight(1f))
                 if (chat.type == "group" || chat.type == "channel") {
-                    Text(if (chat.type == "group") "گروه" else "کانال", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    Surface(
+                        color = Color(0xFFEAF4FF),
+                        shape = RoundedCornerShape(9.dp)
+                    ) {
+                        Text(
+                            if (chat.type == "group") "گروه" else "کانال",
+                            color = Color(0xFF287FC3),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
             Text(
