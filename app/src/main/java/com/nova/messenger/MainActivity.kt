@@ -833,7 +833,7 @@ private fun NovaRoot() {
                                 } catch (e: Exception) { notice = e.message ?: "ذخیره اطلاعات ناموفق بود" }
                                 busy = false
                             }
-                        }, busy = busy, serverUrl = serverUrl, onSaveServerUrl = { raw ->
+                        }, busy = busy, serverUrl = serverUrl, token = token, onPrivacyStatus = { notice = it }, onSaveServerUrl = { raw ->
                             val normalized = raw.trim().trimEnd('/')
                             if (!(normalized.startsWith("http://") || normalized.startsWith("https://"))) notice = "نشانی سرور باید با http:// یا https:// شروع شود"
                             else { serverUrl = normalized; NOVA_API = normalized; prefs.edit().putString("server_url", normalized).apply(); serverOnline = false; loadHome() }
@@ -954,6 +954,30 @@ private fun NovaRoot() {
 private fun AuthScreen(username: String, onUsername: (String) -> Unit, displayName: String, onDisplayName: (String) -> Unit, phoneNumber: String, onPhoneNumber: (String) -> Unit, password: String, onPassword: (String) -> Unit, register: Boolean, onRegister: (Boolean) -> Unit, busy: Boolean, notice: String, serverUrl: String, onSaveServerUrl: (String) -> Unit, english: Boolean, onSubmit: () -> Unit) {
     var showServerDialog by remember { mutableStateOf(false) }
     var editedServerUrl by remember(serverUrl) { mutableStateOf(serverUrl) }
+    val privacyScope = rememberCoroutineScope()
+    var privacyLoading by remember { mutableStateOf(false) }
+    var privacySaving by remember { mutableStateOf(false) }
+    var lastSeenPrivacy by remember { mutableStateOf("everyone") }
+    var phonePrivacy by remember { mutableStateOf("nobody") }
+    var photoPrivacy by remember { mutableStateOf("everyone") }
+    var readReceiptsPrivacy by remember { mutableStateOf(true) }
+    var forwardProtectionPrivacy by remember { mutableStateOf(false) }
+    LaunchedEffect(token, serverUrl) {
+        if (!token.isNullOrBlank()) {
+            privacyLoading = true
+            try {
+                NOVA_API = serverUrl.trimEnd('/')
+                val data = JSONObject(novaRequest("/api/privacy", token = token))
+                lastSeenPrivacy = data.optString("lastSeen", "everyone")
+                phonePrivacy = data.optString("phoneVisibility", "nobody")
+                photoPrivacy = data.optString("photoVisibility", "everyone")
+                readReceiptsPrivacy = data.optBoolean("readReceipts", true)
+                forwardProtectionPrivacy = data.optBoolean("forwardProtection", false)
+            } catch (e: Exception) {
+                onPrivacyStatus("بارگذاری تنظیمات حریم خصوصی ناموفق بود: ${e.message ?: "خطای سرور"}")
+            } finally { privacyLoading = false }
+        }
+    }
     Box(Modifier.fillMaxSize().background(Canvas).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(86.dp).background(Teal, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
@@ -1912,7 +1936,7 @@ private fun EmptyState(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, bio: String, dark: Boolean, language: String, onLanguage: (String) -> Unit, onDark: (Boolean) -> Unit, onSaveProfile: (String, String, String) -> Unit, busy: Boolean, serverUrl: String, onSaveServerUrl: (String) -> Unit, onLogout: () -> Unit) {
+private fun SettingsScreen(username: String, displayName: String, phoneNumber: String, bio: String, dark: Boolean, language: String, onLanguage: (String) -> Unit, onDark: (Boolean) -> Unit, onSaveProfile: (String, String, String) -> Unit, busy: Boolean, serverUrl: String, token: String?, onPrivacyStatus: (String) -> Unit, onSaveServerUrl: (String) -> Unit, onLogout: () -> Unit) {
     val english = language == "en"
     var editedName by remember(displayName) { mutableStateOf(displayName) }
     var editedPhone by remember(phoneNumber) { mutableStateOf(phoneNumber) }
@@ -2013,20 +2037,47 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
             }
         }
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (english) "Notifications and sounds" else "اعلان‌ها و صداها", color = Ink, fontWeight = FontWeight.Bold)
-                SettingSwitch(if (english) "Notifications" else "اعلان‌ها", "تنظیم ترجیح اعلان", notificationsEnabled) { notificationsEnabled = it; saveBool("notifications_enabled", it) }
-                SettingSwitch(if (english) "Message preview" else "پیش‌نمایش پیام", "نمایش متن پیام در اعلان؛ در صورت پشتیبانی", messagePreview) { messagePreview = it; saveBool("message_preview", it) }
-                SettingSwitch(if (english) "Sound" else "صدای اعلان", "ترجیح صدای اعلان", soundEnabled) { soundEnabled = it; saveBool("sound_enabled", it) }
-                SettingSwitch(if (english) "Vibration" else "لرزش", "ترجیح لرزش اعلان", vibrationEnabled) { vibrationEnabled = it; saveBool("vibration_enabled", it) }
-                SettingSwitch(if (english) "In-app sounds" else "صداهای داخل برنامه", "ترجیح صدای رابط کاربری", inAppSounds) { inAppSounds = it; saveBool("in_app_sounds", it) }
-            }
-        }
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(if (english) "Privacy and security" else "حریم خصوصی و امنیت", color = Ink, fontWeight = FontWeight.Bold)
-                Text(if (english) "Last seen, phone visibility, profile photo, forwarding and active sessions need server-side privacy APIs." else "آخرین بازدید، نمایش شماره، عکس پروفایل، محدودیت فوروارد و نشست‌های فعال به API امنیتی سمت سرور نیاز دارند؛ فعلاً این کنترل‌ها را فعال‌نمایی نمی‌کنیم.", color = Muted, fontSize = 11.sp)
-                OutlinedButton(onClick = { privacyInfo = true }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Privacy controls status" else "وضعیت امکانات حریم خصوصی") }
+                if (privacyLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                @Composable fun PrivacyChoice(label: String, selected: String, onSelect: (String) -> Unit) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(label, color = Ink, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("everyone" to (if (english) "Everybody" else "همه"), "contacts" to (if (english) "Contacts" else "مخاطبین"), "nobody" to (if (english) "Nobody" else "هیچ‌کس")).forEach { (value, title) ->
+                                FilterChip(selected = selected == value, onClick = { onSelect(value) }, label = { Text(title, fontSize = 11.sp) })
+                            }
+                        }
+                    }
+                }
+                PrivacyChoice(if (english) "Last seen" else "آخرین بازدید", lastSeenPrivacy) { lastSeenPrivacy = it }
+                PrivacyChoice(if (english) "Phone number" else "نمایش شماره تلفن", phonePrivacy) { phonePrivacy = it }
+                PrivacyChoice(if (english) "Profile photo" else "عکس پروفایل", photoPrivacy) { photoPrivacy = it }
+                SettingSwitch(if (english) "Read receipts" else "تأیید خوانده‌شدن پیام", if (english) "Stored as an account preference" else "فعلاً فقط به‌عنوان ترجیح حساب ذخیره می‌شود", readReceiptsPrivacy) { readReceiptsPrivacy = it }
+                SettingSwitch(if (english) "Protect forwarded messages" else "محافظت از پیام‌های فورواردشده", if (english) "Stored as an account preference" else "فعلاً فقط به‌عنوان ترجیح حساب ذخیره می‌شود", forwardProtectionPrivacy) { forwardProtectionPrivacy = it }
+                Button(onClick = {
+                    if (token.isNullOrBlank()) onPrivacyStatus("برای ذخیره تنظیمات حریم خصوصی ابتدا وارد حساب شو.")
+                    else {
+                        privacySaving = true
+                        privacyScope.launch {
+                            try {
+                                NOVA_API = serverUrl.trimEnd('/')
+                                novaRequest("/api/privacy", "POST", JSONObject()
+                                    .put("lastSeen", lastSeenPrivacy)
+                                    .put("phoneVisibility", phonePrivacy)
+                                    .put("photoVisibility", photoPrivacy)
+                                    .put("readReceipts", readReceiptsPrivacy)
+                                    .put("forwardProtection", forwardProtectionPrivacy), token)
+                                onPrivacyStatus("تنظیمات حریم خصوصی در سرور ذخیره شد.")
+                            } catch (e: Exception) {
+                                onPrivacyStatus(e.message ?: "ذخیره تنظیمات حریم خصوصی ناموفق بود.")
+                            } finally { privacySaving = false }
+                        }
+                    }
+                }, enabled = !privacySaving && !privacyLoading, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (privacySaving) "در حال ذخیره…" else if (english) "Save privacy settings" else "ذخیره تنظیمات حریم خصوصی")
+                }
+                Text(if (english) "Preferences are stored on the server. Enforcement across profile visibility, read receipts and forwarding is not implemented yet." else "این گزینه‌ها در سرور ذخیره می‌شوند؛ اما اعمال محدودیت روی نمایش پروفایل، رسید خواندن و فوروارد هنوز کامل نشده است.", color = Muted, fontSize = 10.sp)
                 OutlinedButton(onClick = { devicesInfo = true }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Active sessions" else "دستگاه‌های متصل و نشست‌ها") }
             }
         }
