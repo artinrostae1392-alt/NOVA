@@ -1632,13 +1632,20 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     bottomEnd = if (!mine && sameSenderAfter) 6.dp else 18.dp
                 )
                 val showDateDivider = messageDay.isNotBlank() && messageDay != previousDay
+                val todayKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date())
+                val yesterdayKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date(System.currentTimeMillis() - 24L * 60L * 60L * 1000L))
+                val dateDividerLabel = when (messageDay) {
+                    todayKey -> if (english) "Today" else "امروز"
+                    yesterdayKey -> if (english) "Yesterday" else "دیروز"
+                    else -> java.text.SimpleDateFormat(if (english) "EEE, dd MMM yyyy" else "yyyy/MM/dd", java.util.Locale(if (english) "en" else "fa")).format(java.util.Date(msg.time))
+                }
                 val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (showDateDivider) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Surface(color = Color(0xCC657786), shape = RoundedCornerShape(14.dp)) {
-                                Text(java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(msg.time)), color = White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp))
+                                Text(dateDividerLabel, color = White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp))
                             }
                         }
                     }
