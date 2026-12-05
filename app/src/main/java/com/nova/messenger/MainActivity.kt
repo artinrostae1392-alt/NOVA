@@ -933,11 +933,47 @@ private fun NovaRoot() {
                         if (shown.isEmpty()) {
                             EmptyState(if (query.isNotBlank()) "نتیجه‌ای پیدا نشد" else if (tab == 0) "هنوز گفت‌وگویی نداری" else "هنوز موردی ساخته نشده", "برای شروع، دکمه پایین صفحه را بزن.")
                         } else {
+                            val pinnedShown = shown.filter { pinnedChats.contains(it.type + ":" + it.id) }
+                            val regularShown = shown.filterNot { pinnedChats.contains(it.type + ":" + it.id) }
                             LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
-                                items(shown) { chat ->
-                                    ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty(), pinnedChats.contains(chat.type + ":" + chat.id), {
+                                if (pinnedShown.isNotEmpty()) {
+                                    item(key = "pinned_section_title") {
+                                        Text("سنجاق‌شده‌ها", color = Color(0xFF3390EC), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(start = 18.dp, top = 14.dp, bottom = 6.dp))
+                                    }
+                                }
+                                items(pinnedShown, key = { "pinned_" + it.type + "_" + it.id }) { chat ->
+                                    ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty(), true, {
                                         val key = chat.type + ":" + chat.id
-                                        pinnedChats = if (pinnedChats.contains(key)) pinnedChats - key else pinnedChats + key
+                                        pinnedChats = pinnedChats - key
+                                        prefs.edit().putStringSet("pinned_chats", pinnedChats).apply()
+                                    }) {
+                                        if ((chat.type == "group" || chat.type == "channel") && !chat.joined) {
+                                            scope.launch {
+                                                try {
+                                                    val joinPath = if (chat.type == "group") "/api/groups/" + chat.id + "/join" else "/api/channels/" + chat.id + "/join"
+                                                    novaRequest(joinPath, "POST", JSONObject(), token)
+                                                    loadHome()
+                                                    restoreDraft(chat)
+                                                    active = chat.copy(joined = true)
+                                                    notice = ""
+                                                } catch (e: Exception) { notice = e.message ?: "عضویت ناموفق بود" }
+                                            }
+                                        } else {
+                                            restoreDraft(chat)
+                                            active = chat
+                                            notice = ""
+                                        }
+                                    }
+                                }
+                                if (regularShown.isNotEmpty() && pinnedShown.isNotEmpty()) {
+                                    item(key = "all_chats_section_title") {
+                                        Text("همهٔ گفتگوها", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(start = 18.dp, top = 16.dp, bottom = 6.dp))
+                                    }
+                                }
+                                items(regularShown, key = { "chat_" + it.type + "_" + it.id }) { chat ->
+                                    ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty(), false, {
+                                        val key = chat.type + ":" + chat.id
+                                        pinnedChats = pinnedChats + key
                                         prefs.edit().putStringSet("pinned_chats", pinnedChats).apply()
                                     }) {
                                         if ((chat.type == "group" || chat.type == "channel") && !chat.joined) {
