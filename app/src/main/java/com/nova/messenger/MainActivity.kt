@@ -399,25 +399,8 @@ private suspend fun downloadNovaSticker(mediaId: String, token: String): Pair<By
 
 private suspend fun openNovaMedia(context: Context, mediaId: String, token: String) {
     val fileAndMime = withContext(Dispatchers.IO) {
-        try {
-            val viewConnection = URL(NOVA_API + "/api/media/" + mediaId + "/view").openConnection() as HttpURLConnection
-            viewConnection.requestMethod = "POST"
-            viewConnection.setRequestProperty("Authorization", "Bearer " + token)
-            viewConnection.connectTimeout = 8000
-            viewConnection.readTimeout = 8000
-            viewConnection.inputStream.use { it.readBytes() }
-            viewConnection.disconnect()
-            val downloadConnection = URL(NOVA_API + "/api/media/" + mediaId + "/download").openConnection() as HttpURLConnection
-            downloadConnection.requestMethod = "POST"
-            downloadConnection.setRequestProperty("Authorization", "Bearer " + token)
-            downloadConnection.connectTimeout = 8000
-            downloadConnection.readTimeout = 8000
-            downloadConnection.inputStream.use { it.readBytes() }
-            downloadConnection.disconnect()
-        } catch (_: Exception) { }
-
         val connection = URL(NOVA_API + "/api/media/" + mediaId).openConnection() as HttpURLConnection
-        try {
+        val downloaded = try {
             connection.setRequestProperty("Authorization", "Bearer " + token)
             connection.connectTimeout = 8000
             connection.readTimeout = 30000
@@ -440,6 +423,23 @@ private suspend fun openNovaMedia(context: Context, mediaId: String, token: Stri
             connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
             Pair(file, mime)
         } finally { connection.disconnect() }
+
+        // Record statistics only after the media response was downloaded successfully.
+        for (event in listOf("view", "download")) {
+            try {
+                val eventConnection = URL(NOVA_API + "/api/media/" + mediaId + "/" + event).openConnection() as HttpURLConnection
+                try {
+                    eventConnection.requestMethod = "POST"
+                    eventConnection.setRequestProperty("Authorization", "Bearer " + token)
+                    eventConnection.connectTimeout = 8000
+                    eventConnection.readTimeout = 8000
+                    val code = eventConnection.responseCode
+                    val stream = if (code in 200..299) eventConnection.inputStream else eventConnection.errorStream
+                    stream?.use { it.readBytes() }
+                } finally { eventConnection.disconnect() }
+            } catch (_: Exception) { }
+        }
+        downloaded
     }
     withContext(Dispatchers.Main) {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", fileAndMime.first)
