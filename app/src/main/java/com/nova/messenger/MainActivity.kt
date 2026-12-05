@@ -510,7 +510,7 @@ private fun NovaRoot() {
     var chats by remember { mutableStateOf(listOf<NovaChat>()) }
     var pinnedChats by remember {
         mutableStateOf(
-            prefs.getString("pinned_order", null)?.split("\\n")?.filter { it.isNotBlank() }
+            prefs.getString("pinned_order", null)?.split("\n")?.filter { it.isNotBlank() }
                 ?: prefs.getStringSet("pinned_chats", emptySet())?.toList()?.sorted().orEmpty()
         )
     }
@@ -944,7 +944,7 @@ private fun NovaRoot() {
                                     ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty(), isPinned, {
                                         val key = chat.type + ":" + chat.id
                                         pinnedChats = if (isPinned) pinnedChats - key else pinnedChats + key
-                                        prefs.edit().putString("pinned_order", pinnedChats.joinToString("\\n")).remove("pinned_chats").apply()
+                                        prefs.edit().putString("pinned_order", pinnedChats.joinToString("\n")).remove("pinned_chats").apply()
                                     }) {
                                         if ((chat.type == "group" || chat.type == "channel") && !chat.joined) {
                                             scope.launch {
