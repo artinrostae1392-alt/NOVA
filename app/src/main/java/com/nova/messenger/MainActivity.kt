@@ -826,7 +826,7 @@ private fun NovaRoot() {
                 containerColor = scheme.background,
                 bottomBar = {
                     NavigationBar(containerColor = scheme.surface, tonalElevation = 3.dp) {
-                        NavigationBarItem(selected = tab == 0, onClick = { tab = 0; loadHome() }, icon = { Icon(Icons.Filled.Chat, null) }, label = { Text(if (language == "en") "Chats" else "گفت‌وگوها") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
+                        NavigationBarItem(selected = tab == 0, onClick = { tab = 0; loadHome() }, icon = { Icon(Icons.Filled.Chat, null) }, label = { Text(if (language == "en") "Chats" else "گفت‌وگوها") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF1687E8), selectedTextColor = Color(0xFF1687E8), indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
                         NavigationBarItem(selected = tab == 1, onClick = { tab = 1; loadHome() }, icon = { Icon(Icons.Filled.People, null) }, label = { Text(if (language == "en") "Groups" else "گروه‌ها") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
                         NavigationBarItem(selected = tab == 2, onClick = { tab = 2; loadHome() }, icon = { Icon(Icons.Filled.Campaign, null) }, label = { Text(if (language == "en") "Channels" else "کانال‌ها") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
                         NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text(if (language == "en") "Settings" else "تنظیمات") }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFFE5F1FF), unselectedIconColor = Muted, unselectedTextColor = Muted))
@@ -1228,10 +1228,10 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
     val isDark = surface == Color(0xFF192832)
     Column(Modifier.fillMaxWidth().background(surface).clickable(onClick = onClick)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NovaAvatar(chat.avatarMediaId, token, chat.name, 54.dp)
+            NovaAvatar(chat.avatarMediaId, token, chat.name, 52.dp)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2381,8 +2381,8 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
         else -> if (english) "Settings" else "تنظیمات"
     }
     @Composable fun Entry(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, detail: String, onClick: () -> Unit, tint: Color = Color(0xFF3390EC)) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).background(tint.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(tint.copy(alpha = 0.12f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(14.dp))
@@ -2394,7 +2394,7 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
         }
     }
     @Composable fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), colors = CardDefaults.cardColors(containerColor = White), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
             Column(content = content)
         }
     }
@@ -2419,16 +2419,20 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
         Spacer(Modifier.height(12.dp))
         if (page == "home") {
             SectionCard {
-                Row(Modifier.fillMaxWidth().clickable { page = "profile" }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(58.dp).background(Color(0xFF3390EC), CircleShape), contentAlignment = Alignment.Center) {
-                        Text(displayName.ifBlank { username }.take(1).uppercase(), color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF176FC1), Color(0xFF3390EC), Color(0xFF55B5F5)))).clickable { page = "profile" }.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(64.dp).background(Color.White.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(displayName.ifBlank { username }.take(1).uppercase(), color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(displayName.ifBlank { username }, color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                            Text("@$username", color = White.copy(alpha = 0.88f), fontSize = 13.sp)
+                            Text(if (bio.isBlank()) "پروفایل NOVA" else bio, color = White.copy(alpha = 0.82f), fontSize = 11.sp, maxLines = 1)
+                        }
+                        Icon(Icons.Filled.ChevronLeft, null, tint = White)
                     }
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(displayName.ifBlank { username }, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("@$username", color = Muted, fontSize = 12.sp)
-                    }
-                    Icon(Icons.Filled.ChevronLeft, null, tint = Muted)
+                    Text("مشاهده و ویرایش پروفایل", color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(12.dp))
