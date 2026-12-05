@@ -16,8 +16,8 @@ android {
         applicationId = "com.nova.messenger"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.2.2"
+        versionCode = 22
+        versionName = "1.2.3"
     }
     signingConfigs {
         if (!releaseStoreFile.isNullOrBlank() &&
