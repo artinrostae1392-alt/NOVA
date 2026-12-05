@@ -1617,8 +1617,19 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
         LazyColumn(state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { msg ->
                 val mine = msg.sender == me
+                val messageIndex = messages.indexOf(msg)
+                val previousMessage = messages.getOrNull(messageIndex - 1)
+                val messageDay = if (msg.time > 0L) java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else ""
+                val previousDay = if ((previousMessage?.time ?: 0L) > 0L) java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date(previousMessage!!.time)) else ""
+                val showDateDivider = messageDay.isNotBlank() && messageDay != previousDay
                 val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (showDateDivider) {
+                        Surface(color = Color(0xCC657786), shape = RoundedCornerShape(14.dp)) {
+                            Text(java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(msg.time)), color = White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp))
+                        }
+                    }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
                     Surface(color = if (mine) Color(0xFFD7EAFB) else Color(0xFFFFFFFF), shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 320.dp).animateContentSize()) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
@@ -1721,6 +1732,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             }
                         }
                     }
+                }
                 }
             }
         }
