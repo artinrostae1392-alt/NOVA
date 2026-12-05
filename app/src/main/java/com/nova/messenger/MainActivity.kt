@@ -508,6 +508,7 @@ private fun NovaRoot() {
     var filter by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var chats by remember { mutableStateOf(listOf<NovaChat>()) }
+    var pinnedChats by remember { mutableStateOf(prefs.getStringSet("pinned_chats", emptySet())?.toSet() ?: emptySet()) }
     var groups by remember { mutableStateOf(listOf<NovaChat>()) }
     var channels by remember { mutableStateOf(listOf<NovaChat>()) }
     var active by remember { mutableStateOf<NovaChat?>(null) }
@@ -928,13 +929,17 @@ private fun NovaRoot() {
                         val filteredList = if (tab == 0 && filter == 1) {
                             list.filter { it.type == "direct" || it.type == "support" || it.type == "saved" }
                         } else list
-                        val shown = filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) }
+                        val shown = filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) }.sortedWith(compareByDescending<NovaChat> { pinnedChats.contains(it.type + ":" + it.id) }.thenBy { it.name.lowercase() })
                         if (shown.isEmpty()) {
                             EmptyState(if (query.isNotBlank()) "نتیجه‌ای پیدا نشد" else if (tab == 0) "هنوز گفت‌وگویی نداری" else "هنوز موردی ساخته نشده", "برای شروع، دکمه پایین صفحه را بزن.")
                         } else {
                             LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
                                 items(shown) { chat ->
-                                    ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty()) {
+                                    ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty(), pinnedChats.contains(chat.type + ":" + chat.id), {
+                                        val key = chat.type + ":" + chat.id
+                                        pinnedChats = if (pinnedChats.contains(key)) pinnedChats - key else pinnedChats + key
+                                        prefs.edit().putStringSet("pinned_chats", pinnedChats).apply()
+                                    }) {
                                         if ((chat.type == "group" || chat.type == "channel") && !chat.joined) {
                                             scope.launch {
                                                 try {
@@ -1246,7 +1251,7 @@ private fun NewMessageScreen(
 }
 
 @Composable
-private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, onClick: () -> Unit) {
+private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, pinned: Boolean, onTogglePin: () -> Unit, onClick: () -> Unit) {
     val isDark = surface == Color(0xFF192635)
     val badgeColor = when (chat.type) {
         "group" -> Color(0xFF26A69A)
@@ -1313,7 +1318,10 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
                     }
                 }
             }
-            Spacer(Modifier.width(5.dp))
+            IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Filled.Star, if (pinned) "برداشتن سنجاق" else "سنجاق گفتگو", tint = if (pinned) Color(0xFFE5A52B) else Muted, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(2.dp))
             Icon(Icons.Filled.ChevronLeft, null, tint = if (isDark) Color(0xFF8293A3) else Color(0xFFB0BAC4), modifier = Modifier.size(19.dp))
         }
         HorizontalDivider(
