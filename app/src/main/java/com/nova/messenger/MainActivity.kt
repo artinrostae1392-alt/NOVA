@@ -1892,7 +1892,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
         }
-        if (chat.type != "support") Column(Modifier.fillMaxWidth().background(White).imePadding().padding(horizontal = 9.dp, vertical = 8.dp)) {
+        if (chat.type != "support" && (chat.type != "channel" || chat.owner)) Column(Modifier.fillMaxWidth().background(White).imePadding().padding(horizontal = 9.dp, vertical = 8.dp)) {
             val submitDraft = {
                 if (featureFlags.optBoolean("text_messages", true) && !busy && !sendingMedia) {
                     val content = draft.trim()
@@ -1976,6 +1976,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 ) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, if (english) "Send message" else "ارسال پیام") }
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
+        } else if (chat.type == "channel" && !chat.owner) {
+            Text("فقط مالک کانال می‌تواند پست منتشر کند.", color = Muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(White).padding(14.dp))
         }
     }
     if (showProfile && chat.type == "direct") {
