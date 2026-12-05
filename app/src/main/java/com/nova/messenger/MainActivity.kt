@@ -519,6 +519,8 @@ private fun NovaRoot() {
     var incomingCallClient by remember { mutableStateOf<CallSignalingClient?>(null) }
     var messages by remember { mutableStateOf(listOf<NovaMessage>()) }
     var draft by remember { mutableStateOf("") }
+    fun draftKey(chat: NovaChat) = "draft_" + me + "_" + chat.type + "_" + chat.id
+    fun restoreDraft(chat: NovaChat) { draft = prefs.getString(draftKey(chat), "").orEmpty() }
     var forwardMessage by remember { mutableStateOf<NovaMessage?>(null) }
     var dialog by remember { mutableStateOf("") }
     var dialogName by remember { mutableStateOf("") }
@@ -787,10 +789,13 @@ private fun NovaRoot() {
                             } catch (e: Exception) { notice = e.message ?: "فوروارد پیام ناموفق بود" }
                         }
                     }
-                } else { active = chat; notice = "" }
+                } else { restoreDraft(chat); active = chat; notice = "" }
             })
         } else if (active != null) {
-            ConversationScreen(active!!, me, token!!, messages, draft, { draft = it }, notice, busy, english = language == "en",
+            ConversationScreen(active!!, me, token!!, messages, draft, { value ->
+                draft = value
+                prefs.edit().putString(draftKey(active!!), value).apply()
+            }, notice, busy, english = language == "en",
                 onBack = { active = null; loadHome() },
                 onAvatarChanged = { mediaId -> active = active?.copy(avatarMediaId = mediaId); loadHome() },
                 featureFlags = featureFlags,
@@ -826,6 +831,7 @@ private fun NovaRoot() {
                                 }
                                 if (!accepted) throw IllegalStateException(response.optString("error").ifBlank { "سرور ارسال پیام را تأیید نکرد" })
                                 draft = ""
+                                prefs.edit().remove(draftKey(chat)).apply()
                                 notice = "پیام با موفقیت به سرور رسید؛ در حال به‌روزرسانی گفتگو…"
                                 loadMessages(chat)
                             } catch (e: Exception) { notice = e.message ?: "ارسال پیام ناموفق بود" }
@@ -934,11 +940,13 @@ private fun NovaRoot() {
                                                     val joinPath = if (chat.type == "group") "/api/groups/" + chat.id + "/join" else "/api/channels/" + chat.id + "/join"
                                                     novaRequest(joinPath, "POST", JSONObject(), token)
                                                     loadHome()
+                                                    restoreDraft(chat)
                                                     active = chat.copy(joined = true)
                                                     notice = ""
                                                 } catch (e: Exception) { notice = e.message ?: "عضویت ناموفق بود" }
                                             }
                                         } else {
+                                            restoreDraft(chat)
                                             active = chat
                                             notice = ""
                                         }
