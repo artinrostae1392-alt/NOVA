@@ -917,7 +917,7 @@ private fun NovaRoot() {
                         val filteredList = if (tab == 0 && filter == 1) {
                             list.filter { it.type == "direct" || it.type == "support" || it.type == "saved" }
                         } else list
-                        val shown = filteredList.filter { it.name.contains(query, true) || it.preview.contains(query, true) }
+                        val shown = filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) }
                         if (shown.isEmpty()) {
                             EmptyState(if (query.isNotBlank()) "نتیجه‌ای پیدا نشد" else if (tab == 0) "هنوز گفت‌وگویی نداری" else "هنوز موردی ساخته نشده", "برای شروع، دکمه پایین صفحه را بزن.")
                         } else {
@@ -1234,38 +1234,80 @@ private fun NewMessageScreen(
 
 @Composable
 private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, onClick: () -> Unit) {
-    val isDark = surface == Color(0xFF192832)
+    val isDark = surface == Color(0xFF192635)
+    val badgeColor = when (chat.type) {
+        "group" -> Color(0xFF26A69A)
+        "channel" -> Color(0xFF8B70D6)
+        "saved" -> Color(0xFFE0A23D)
+        "support" -> Color(0xFF3390EC)
+        else -> Color.Transparent
+    }
+    val badgeIcon = when (chat.type) {
+        "group" -> Icons.Filled.Group
+        "channel" -> Icons.Filled.Campaign
+        "saved" -> Icons.Filled.Bookmark
+        "support" -> Icons.Filled.Verified
+        else -> null
+    }
     Column(Modifier.fillMaxWidth().background(surface).clickable(onClick = onClick)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NovaAvatar(chat.avatarMediaId, token, chat.name, 52.dp)
+            Box(Modifier.size(56.dp)) {
+                NovaAvatar(chat.avatarMediaId, token, chat.name, 54.dp)
+                if (badgeIcon != null) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(21.dp)
+                            .background(surface, CircleShape).padding(2.dp)
+                            .background(badgeColor, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(badgeIcon, null, tint = White, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
             Spacer(Modifier.width(13.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(chat.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    Text(chat.name, color = text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                     if (chat.verified || chat.type == "support") {
                         Spacer(Modifier.width(4.dp))
                         Icon(Icons.Filled.Verified, "تأییدشده", tint = Color(0xFF3390EC), modifier = Modifier.size(15.dp))
                     }
                     if (chat.owner) {
-                        Spacer(Modifier.width(4.dp))
-                        Surface(color = Color(0xFFE9E4FF), shape = RoundedCornerShape(5.dp)) {
-                            Text("مالک برنامه", color = Color(0xFF6549B8), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Surface(color = Color(0xFFE9E4FF), shape = RoundedCornerShape(6.dp)) {
+                            Text("مالک", color = Color(0xFF6549B8), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                         }
                     }
-                    Spacer(Modifier.weight(1f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(chat.preview.ifBlank { if (chat.type == "group") "گروه" else if (chat.type == "channel") "کانال" else "شروع گفت‌وگو" }, color = Muted, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                    if (chat.type == "group" || chat.type == "channel") {
-                        Icon(if (chat.type == "group") Icons.Filled.Group else Icons.Filled.Campaign, null, tint = Muted, modifier = Modifier.size(15.dp))
+                    Text(
+                        chat.preview.ifBlank {
+                            when (chat.type) {
+                                "group" -> "گروه"
+                                "channel" -> "کانال"
+                                "saved" -> "فضای شخصی"
+                                "support" -> "پیام‌های رسمی NOVA"
+                                else -> "شروع گفت‌وگو"
+                            }
+                        },
+                        color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f)
+                    )
+                    if ((chat.type == "group" || chat.type == "channel") && chat.members > 0) {
+                        Text("${chat.members} عضو", color = Muted, fontSize = 10.sp)
                     }
                 }
             }
+            Spacer(Modifier.width(5.dp))
+            Icon(Icons.Filled.ChevronLeft, null, tint = if (isDark) Color(0xFF8293A3) else Color(0xFFB0BAC4), modifier = Modifier.size(19.dp))
         }
-        HorizontalDivider(color = if (isDark) Color(0xFF263642) else Color(0xFFECEFF2), thickness = 0.6.dp, modifier = Modifier.padding(start = 80.dp))
+        HorizontalDivider(
+            color = if (isDark) Color(0xFF2A3A49) else Color(0xFFE9EEF3),
+            thickness = 0.7.dp,
+            modifier = Modifier.padding(start = 85.dp)
+        )
     }
 }
 
