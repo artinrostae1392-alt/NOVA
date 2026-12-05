@@ -508,7 +508,7 @@ private fun NovaRoot() {
                 groups = (0 until ga.length()).map { i -> val o = ga.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), "گروه · " + o.optString("owner"), "group", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                 prefs.edit().putString("cache_groups", ga.toString()).apply()
                 val ca = JSONArray(novaRequest("/api/channels", token = auth))
-                channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
+                channels = (0 until ca.length()).map { i -> val o = ca.getJSONObject(i); NovaChat(o.optString("id"), o.optString("name"), o.optString("description"), "channel", o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true), owner = o.optString("owner") == me) }
                 prefs.edit().putString("cache_channels", ca.toString()).apply()
                 notice = ""
             } catch (e: Exception) {
@@ -521,7 +521,7 @@ private fun NovaRoot() {
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
                     groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
                     val ch = JSONArray(prefs.getString("cache_channels", "[]"))
-                    channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
+                    channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true), owner = o.optString("owner") == me) }
                 } catch (_: Exception) { }
             } finally { syncing = false }
         }
@@ -1417,7 +1417,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             inviteMaxUses = "0"
                             inviteDialog = true
                         })
-                        if (chat.type == "channel") DropdownMenuItem(text = { Text("تنظیمات کانال") }, onClick = {
+                        if (chat.type == "channel" && chat.owner) DropdownMenuItem(text = { Text("تنظیمات کانال") }, onClick = {
                             showChatMenu = false
                             channelSettingsError = ""
                             channelSettingsBusy = true
