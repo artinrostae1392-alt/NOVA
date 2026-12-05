@@ -99,7 +99,14 @@ private suspend fun novaRequest(path: String, method: String = "GET", body: JSON
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
         val result = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
-        if (code !in 200..299) throw IllegalStateException(JSONObject(result).optString("error", "خطا در ارتباط با سرور"))
+        if (code !in 200..299) {
+            val serverError = try {
+                JSONObject(result).optString("error").takeIf { it.isNotBlank() }
+            } catch (_: Exception) {
+                result.trim().take(240).takeIf { it.isNotBlank() }
+            }
+            throw IllegalStateException((serverError ?: "خطا در ارتباط با سرور") + " (HTTP " + code + ")")
+        }
         result
     } finally { connection.disconnect() }
 }
@@ -530,7 +537,7 @@ private fun NovaRoot() {
                 val cached = prefs.getString("cache_messages_" + chat.type + "_" + chat.id, "[]") ?: "[]"
                 try { val a = JSONArray(cached); messages = (0 until a.length()).map { i -> val o=a.getJSONObject(i); NovaMessage(o.optLong("id"),o.optString("from"),o.optString("text"),o.optLong("time"),o.optString("fromName"),o.optBoolean("verified"),o.optBoolean("owner"),o.optLong("replyToId"),o.optString("replyText"),o.optString("replySender"),o.optBoolean("read")) } }
                 catch (_: Exception) { messages = emptyList() }
-                notice = "سرورهای برنامه خاموش است؛ پیام‌های ذخیره‌شده نمایش داده می‌شوند."
+                notice = "دریافت پیام‌ها ناموفق بود: " + (e.message ?: "خطای نامشخص")
             }
         }
     }
@@ -719,10 +726,12 @@ private fun NovaRoot() {
                                 }
                                 val body = if (chat.type == "direct") JSONObject().put("to", chat.id).put("text", text) else JSONObject().put("text", text)
                                 if (replyToId != null) body.put("replyToId", replyToId)
-                                novaRequest(route, "POST", body, token)
+                                val response = JSONObject(novaRequest(route, "POST", body, token))
+                                val accepted = if (chat.type == "channel") response.optBoolean("published") else response.optBoolean("sent")
+                                if (!accepted) throw IllegalStateException(response.optString("error").ifBlank { "سرور ارسال پیام را تأیید نکرد" })
                                 draft = ""
+                                notice = "پیام با موفقیت به سرور رسید؛ در حال به‌روزرسانی گفتگو…"
                                 loadMessages(chat)
-                                notice = ""
                             } catch (e: Exception) { notice = e.message ?: "ارسال پیام ناموفق بود" }
                             busy = false
                         }
