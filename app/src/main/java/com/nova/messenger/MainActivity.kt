@@ -1325,7 +1325,7 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
                 }
             }
             IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.Star, if (pinned) "برداشتن سنجاق" else "سنجاق گفتگو", tint = if (pinned) Color(0xFFE5A52B) else Muted, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.PushPin, if (pinned) "برداشتن سنجاق" else "سنجاق گفتگو", tint = if (pinned) Color(0xFF3390EC) else Muted, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(2.dp))
             Icon(Icons.Filled.ChevronLeft, null, tint = if (isDark) Color(0xFF8293A3) else Color(0xFFB0BAC4), modifier = Modifier.size(19.dp))
