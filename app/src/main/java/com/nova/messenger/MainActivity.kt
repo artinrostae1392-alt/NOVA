@@ -455,7 +455,7 @@ private fun MediaStatsBar(mediaId: String, token: String) {
                 Text(data.optInt("views").toString(), color = Muted, fontSize = 10.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Icon(Icons.Filled.Download, null, tint = Muted, modifier = Modifier.size(13.dp))
+                Icon(Icons.Filled.FileDownload, null, tint = Muted, modifier = Modifier.size(13.dp))
                 Text(data.optInt("downloads").toString(), color = Muted, fontSize = 10.sp)
             }
             Text(formatMediaSize(data.optLong("size")), color = Muted, fontSize = 10.sp)
@@ -1808,6 +1808,11 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                         Column { Text("اعضا", color = Muted, fontSize = 12.sp); Text(stats.optInt("members").toString(), fontSize = 21.sp, fontWeight = FontWeight.Bold) }
                         Column { Text("پست‌ها", color = Muted, fontSize = 12.sp); Text(stats.optInt("posts").toString(), fontSize = 21.sp, fontWeight = FontWeight.Bold) }
                         Column { Text("بازدیدها", color = Muted, fontSize = 12.sp); Text(stats.optInt("totalViews").toString(), fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column { Text("فایل‌ها", color = Muted, fontSize = 11.sp); Text(stats.optInt("mediaFiles").toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                        Column { Text("بازدید فایل", color = Muted, fontSize = 11.sp); Text(stats.optInt("mediaViews").toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                        Column { Text("دانلود فایل", color = Muted, fontSize = 11.sp); Text(stats.optInt("mediaDownloads").toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
                     }
                     Text("بازدید پست‌های اخیر", fontWeight = FontWeight.Bold, color = Ink)
                     if (top.length() == 0) Text("هنوز پستی ثبت نشده است", color = Muted, fontSize = 12.sp)
