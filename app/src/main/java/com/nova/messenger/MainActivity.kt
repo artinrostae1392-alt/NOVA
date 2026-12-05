@@ -1619,8 +1619,18 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             itemsIndexed(messages) { messageIndex, msg ->
                 val mine = msg.sender == me
                 val previousMessage = messages.getOrNull(messageIndex - 1)
+                val nextMessage = messages.getOrNull(messageIndex + 1)
                 val messageDay = if (msg.time > 0L) java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else ""
                 val previousDay = if ((previousMessage?.time ?: 0L) > 0L) java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date(previousMessage!!.time)) else ""
+                val nextDay = if ((nextMessage?.time ?: 0L) > 0L) java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date(nextMessage!!.time)) else ""
+                val sameSenderBefore = previousMessage?.sender == msg.sender && previousDay == messageDay
+                val sameSenderAfter = nextMessage?.sender == msg.sender && nextDay == messageDay
+                val bubbleShape = RoundedCornerShape(
+                    topStart = if (mine && sameSenderBefore) 6.dp else 18.dp,
+                    topEnd = if (!mine && sameSenderBefore) 6.dp else 18.dp,
+                    bottomStart = if (mine && sameSenderAfter) 6.dp else 18.dp,
+                    bottomEnd = if (!mine && sameSenderAfter) 6.dp else 18.dp
+                )
                 val showDateDivider = messageDay.isNotBlank() && messageDay != previousDay
                 val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
@@ -1633,7 +1643,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                         }
                     }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
-                    Surface(color = if (mine) Color(0xFFD7EAFB) else Color(0xFFFFFFFF), shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 320.dp).animateContentSize()) {
+                    Surface(color = if (mine) Color(0xFFD7EAFB) else Color(0xFFFFFFFF), shape = bubbleShape, shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 320.dp).animateContentSize()) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                             if (!mine && chat.type != "direct" && (previousMessage == null || previousMessage.sender != msg.sender)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
