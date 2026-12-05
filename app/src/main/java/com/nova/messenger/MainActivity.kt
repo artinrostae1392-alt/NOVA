@@ -1635,7 +1635,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
                     Surface(color = if (mine) Color(0xFFD7EAFB) else Color(0xFFFFFFFF), shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 320.dp).animateContentSize()) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                            if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (!mine && chat.type != "direct" && (previousMessage == null || previousMessage.sender != msg.sender)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
                                 Text(if (msg.sender == "official_support") "پشتیبانی رسمی" else msg.senderName.ifBlank { msg.sender }, color = if (msg.sender == "official_support") Color(0xFF2478D4) else Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 if (msg.owner) Surface(color = Color(0xFFE9E4FF), shape = RoundedCornerShape(5.dp)) { Text("مالک برنامه", color = Color(0xFF6549B8), fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)) }
