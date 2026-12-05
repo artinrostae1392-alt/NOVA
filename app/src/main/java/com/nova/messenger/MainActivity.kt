@@ -1513,6 +1513,12 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                             DropdownMenuItem(text = { Text("حذف از ذخیره‌شده‌ها") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
                                         } else {
                                             DropdownMenuItem(text = { Text(if (english) "Reply" else "پاسخ") }, onClick = { replyTarget = msg; messageMenuId = null })
+                                            DropdownMenuItem(text = { Text(if (english) "Copy" else "کپی") }, onClick = {
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NOVA message", msg.text))
+                                                mediaNotice = "متن پیام کپی شد"
+                                                messageMenuId = null
+                                            })
                                             DropdownMenuItem(text = { Text(if (english) "Forward" else "فوروارد") }, onClick = { messageMenuId = null; onForward(msg) })
                                             DropdownMenuItem(text = { Text(if (english) "Save message" else "ذخیره پیام") }, onClick = { scope.launch { saveMessage(msg) } })
                                             DropdownMenuItem(text = { Text("حذف برای من") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
