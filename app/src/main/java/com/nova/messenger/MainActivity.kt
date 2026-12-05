@@ -45,6 +45,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardActions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -1794,6 +1797,17 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
         }
         if (chat.type != "support") Column(Modifier.fillMaxWidth().background(White).imePadding().padding(horizontal = 9.dp, vertical = 8.dp)) {
+            val submitDraft = {
+                if (featureFlags.optBoolean("text_messages", true) && !busy && !sendingMedia) {
+                    val content = draft.trim()
+                    if (content.isNotEmpty()) {
+                        val target = replyTarget
+                        val outgoing = if (target != null) "[[reply:" + target.senderName.ifBlank { target.sender } + "]]\\n" + target.text.take(300) + "\\n[[/reply]]\\n" + content else content
+                        onSend(outgoing, target?.id)
+                        replyTarget = null
+                    }
+                }
+            }
             if (replyTarget != null && chat.type != "saved") {
                 Row(Modifier.fillMaxWidth().background(Color(0xFFEAF2EF), RoundedCornerShape(10.dp)).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -1822,21 +1836,25 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
                 }
-                OutlinedTextField(draft, onDraft, Modifier.weight(1f), enabled = featureFlags.optBoolean("text_messages", true), placeholder = { Text(if (featureFlags.optBoolean("text_messages", true)) { if (english) "Message…" else "پیام…" } else "ارسال پیام متنی غیرفعال است") }, maxLines = 4, shape = RoundedCornerShape(26.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color(0xFF3390EC), unfocusedContainerColor = White, focusedContainerColor = White, cursorColor = Color(0xFF3390EC)))
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    modifier = Modifier.weight(1f),
+                    enabled = featureFlags.optBoolean("text_messages", true),
+                    placeholder = { Text(if (featureFlags.optBoolean("text_messages", true)) { if (english) "Message…" else "پیام…" } else "ارسال پیام متنی غیرفعال است") },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(26.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submitDraft() }),
+                    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color(0xFF3390EC), unfocusedContainerColor = White, focusedContainerColor = White, cursorColor = Color(0xFF3390EC))
+                )
                 Spacer(Modifier.width(7.dp))
                 FloatingActionButton(
-                    onClick = {
-                    if (featureFlags.optBoolean("text_messages", true) && !busy && !sendingMedia) {
-                        val content = draft.trim()
-                        if (content.isNotEmpty()) {
-                            val target = replyTarget
-                            val outgoing = if (target != null) "[[reply:" + target.senderName.ifBlank { target.sender } + "]]\n" + target.text.take(300) + "\n[[/reply]]\n" + content else content
-                            onSend(outgoing, target?.id)
-                            replyTarget = null
-                        }
-                    }
-                }, enabled = draft.isNotBlank() && !busy && !sendingMedia && featureFlags.optBoolean("text_messages", true),
-                    containerColor = Color(0xFF3390EC), contentColor = White, modifier = Modifier.size(48.dp)
+                    onClick = { submitDraft() },
+                    enabled = draft.isNotBlank() && !busy && !sendingMedia && featureFlags.optBoolean("text_messages", true),
+                    containerColor = Color(0xFF3390EC),
+                    contentColor = White,
+                    modifier = Modifier.size(48.dp)
                 ) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, if (english) "Send message" else "ارسال پیام") }
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
