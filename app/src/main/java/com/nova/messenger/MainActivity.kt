@@ -1660,14 +1660,14 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     if (channelVisibility == "public") {
                         OutlinedTextField(
                             value = channelPublicUsername,
-                            onValueChange = { channelPublicUsername = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32) },
+                            onValueChange = { channelPublicUsername = it.lowercase().filter { ch -> ch in 'a'..'z' || ch in '0'..'9' || ch == '_' }.take(32) },
                             label = { Text("نام کاربری عمومی") },
                             placeholder = { Text("مثلاً nova_news") },
                             singleLine = true,
                             enabled = !channelSettingsBusy,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text("حداقل ۵ نویسه؛ فقط حروف انگلیسی، عدد و زیرخط. این نام در جست‌وجوی کانال‌های عمومی NOVA استفاده می‌شود.", color = Muted, fontSize = 11.sp)
+                        Text("حداقل ۵ نویسه؛ فقط حروف انگلیسی، عدد و زیرخط. این نام برای شناسایی کانال عمومی در NOVA استفاده می‌شود.", color = Muted, fontSize = 11.sp)
                     } else {
                         Text("کانال خصوصی در فهرست عمومی نمایش داده نمی‌شود و عضویت آن از طریق لینک دعوت انجام می‌شود.", color = Muted, fontSize = 11.sp)
                     }
