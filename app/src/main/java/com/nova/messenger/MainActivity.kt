@@ -508,7 +508,12 @@ private fun NovaRoot() {
     var filter by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var chats by remember { mutableStateOf(listOf<NovaChat>()) }
-    var pinnedChats by remember { mutableStateOf(prefs.getStringSet("pinned_chats", emptySet())?.toSet() ?: emptySet()) }
+    var pinnedChats by remember {
+        mutableStateOf(
+            prefs.getString("pinned_order", null)?.split("\\n")?.filter { it.isNotBlank() }
+                ?: prefs.getStringSet("pinned_chats", emptySet())?.toList()?.sorted().orEmpty()
+        )
+    }
     var groups by remember { mutableStateOf(listOf<NovaChat>()) }
     var channels by remember { mutableStateOf(listOf<NovaChat>()) }
     var active by remember { mutableStateOf<NovaChat?>(null) }
@@ -929,7 +934,7 @@ private fun NovaRoot() {
                         val filteredList = if (tab == 0 && filter == 1) {
                             list.filter { it.type == "direct" || it.type == "support" || it.type == "saved" }
                         } else list
-                        val shown = filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) }.sortedWith(compareByDescending<NovaChat> { pinnedChats.contains(it.type + ":" + it.id) }.thenBy { it.name.lowercase() })
+                        val shown = filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) }.sortedWith(compareBy<NovaChat> { val pinIndex = pinnedChats.indexOf(it.type + ":" + it.id); if (pinIndex >= 0) pinIndex else Int.MAX_VALUE }.thenBy { it.name.lowercase() })
                         if (shown.isEmpty()) {
                             EmptyState(if (query.isNotBlank()) "نتیجه‌ای پیدا نشد" else if (tab == 0) "هنوز گفت‌وگویی نداری" else "هنوز موردی ساخته نشده", "برای شروع، دکمه پایین صفحه را بزن.")
                         } else {
@@ -939,7 +944,7 @@ private fun NovaRoot() {
                                     ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty(), isPinned, {
                                         val key = chat.type + ":" + chat.id
                                         pinnedChats = if (isPinned) pinnedChats - key else pinnedChats + key
-                                        prefs.edit().putStringSet("pinned_chats", pinnedChats).apply()
+                                        prefs.edit().putString("pinned_order", pinnedChats.joinToString("\\n")).remove("pinned_chats").apply()
                                     }) {
                                         if ((chat.type == "group" || chat.type == "channel") && !chat.joined) {
                                             scope.launch {
