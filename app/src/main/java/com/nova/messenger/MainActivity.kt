@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applySharedServerAddress(intent)
+        applyInviteIntent(intent)
         window.statusBarColor = android.graphics.Color.rgb(22, 143, 229)
         window.navigationBarColor = android.graphics.Color.rgb(255, 255, 255)
         setContent { CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { NovaRoot() } }
@@ -81,6 +82,21 @@ class MainActivity : ComponentActivity() {
         if (!candidate.startsWith("http://") && !candidate.startsWith("https://")) return
         getSharedPreferences("nova_session", Context.MODE_PRIVATE).edit().putString("server_url", candidate).apply()
         NOVA_API = candidate.trimEnd('/')
+    }
+
+    private fun applyInviteIntent(source: Intent?) {
+        val data = source?.data ?: return
+        if (source.action != Intent.ACTION_VIEW || data.scheme != "nova" || data.host != "join") return
+        val token = data.pathSegments.lastOrNull()?.trim().orEmpty()
+        if (token.matches(Regex("[A-Za-z0-9_-]{20,80}"))) {
+            getSharedPreferences("nova_session", Context.MODE_PRIVATE).edit().putString("pending_invite_token", token).apply()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyInviteIntent(intent)
     }
 }
 
@@ -566,7 +582,24 @@ private fun NovaRoot() {
         dark = prefs.getBoolean("dark_mode", false)
         if (token != null) register = false
     }
-    LaunchedEffect(token) { if (token != null) loadHome() }
+    LaunchedEffect(token) {
+        if (token != null) {
+            val pendingInvite = prefs.getString("pending_invite_token", null)
+            if (!pendingInvite.isNullOrBlank()) {
+                try {
+                    val result = JSONObject(novaRequest("/api/invites/" + pendingInvite + "/join", "POST", JSONObject(), token))
+                    val joined = result.optBoolean("joined")
+                    val kind = result.optString("type")
+                    notice = if (joined) "با موفقیت به " + (if (kind == "group") "گروه" else "کانال") + " پیوستی" else "از قبل عضو این گفتگو بودی"
+                } catch (e: Exception) {
+                    notice = e.message ?: "پیوستن با لینک دعوت ناموفق بود"
+                } finally {
+                    prefs.edit().remove("pending_invite_token").apply()
+                }
+            }
+            loadHome()
+        }
+    }
 
     fun installLatestUpdate() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
@@ -1189,6 +1222,12 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var messageMenuId by remember { mutableStateOf<Long?>(null) }
     var replyTarget by remember { mutableStateOf<NovaMessage?>(null) }
     var showProfile by remember { mutableStateOf(false) }
+    var inviteDialog by remember { mutableStateOf(false) }
+    var inviteUrl by remember { mutableStateOf("") }
+    var inviteExpiresSeconds by remember { mutableStateOf("0") }
+    var inviteMaxUses by remember { mutableStateOf("0") }
+    var inviteBusy by remember { mutableStateOf(false) }
+    var inviteError by remember { mutableStateOf("") }
     var profileLoading by remember { mutableStateOf(false) }
     var profileData by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(showProfile, chat.id) {
@@ -1365,6 +1404,14 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                         DropdownMenuItem(text = { Text(if (english) "Delete chat for me" else "حذف گفتگو برای من") }, onClick = { showChatMenu = false; pendingChatDelete = "direct_me"; confirmChatDelete = true })
                         DropdownMenuItem(text = { Text(if (english) "Delete for both sides" else "حذف گفتگو برای هر دو طرف", color = Color(0xFFB54747)) }, onClick = { showChatMenu = false; pendingChatDelete = "direct_all"; confirmChatDelete = true })
                     } else if (chat.type != "saved" && chat.type != "support") {
+                        DropdownMenuItem(text = { Text("ساخت لینک دعوت") }, onClick = {
+                            showChatMenu = false
+                            inviteUrl = ""
+                            inviteError = ""
+                            inviteExpiresSeconds = "0"
+                            inviteMaxUses = "0"
+                            inviteDialog = true
+                        })
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "تغییر تصویر گروه" else "تغییر تصویر کانال") }, onClick = { showChatMenu = false; avatarPicker.launch("image/*") })
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
                             showChatMenu = false
@@ -1577,6 +1624,82 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             confirmButton = { TextButton(onClick = { showProfile = false }) { Text("بستن") } }
         )
     }
+    if (inviteDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!inviteBusy) inviteDialog = false },
+            title = { Text("لینک دعوت " + if (chat.type == "group") "گروه" else "کانال") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("برای محدودیت زمانی و تعداد استفاده، عدد وارد کن. صفر یعنی بدون محدودیت.", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = inviteExpiresSeconds,
+                        onValueChange = { inviteExpiresSeconds = it.filter(Char::isDigit).take(8) },
+                        label = { Text("انقضا به ثانیه (۰ = بدون انقضا)") },
+                        singleLine = true,
+                        enabled = inviteUrl.isBlank() && !inviteBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = inviteMaxUses,
+                        onValueChange = { inviteMaxUses = it.filter(Char::isDigit).take(5) },
+                        label = { Text("حداکثر دفعات استفاده (۰ = نامحدود)") },
+                        singleLine = true,
+                        enabled = inviteUrl.isBlank() && !inviteBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (inviteUrl.isNotBlank()) {
+                        Text("لینک دعوت ساخته شد:", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Surface(color = Color(0xFFEAF2FF), shape = RoundedCornerShape(10.dp)) {
+                            Text(inviteUrl, color = Ink, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(10.dp))
+                        }
+                        Text("این لینک فقط وقتی کار می‌کند که برنامهٔ گیرنده به همین سرور قابل‌دسترسی متصل باشد.", color = Muted, fontSize = 10.sp)
+                    }
+                    if (inviteError.isNotBlank()) Text(inviteError, color = Color(0xFFB54747), fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !inviteBusy && (inviteUrl.isNotBlank() || inviteExpiresSeconds.isNotBlank() && inviteMaxUses.isNotBlank()),
+                    onClick = {
+                        if (inviteUrl.isNotBlank()) {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NOVA invite link", inviteUrl))
+                            mediaNotice = "لینک دعوت کپی شد"
+                            inviteDialog = false
+                        } else {
+                            val expires = inviteExpiresSeconds.toLongOrNull() ?: 0L
+                            val maxUses = inviteMaxUses.toIntOrNull() ?: 0
+                            if (expires > 2592000L || maxUses > 10000) {
+                                inviteError = "حداکثر انقضا ۳۰ روز و حداکثر استفاده ۱۰۰۰۰ بار است."
+                            } else {
+                                inviteBusy = true
+                                inviteError = ""
+                                scope.launch {
+                                    try {
+                                        val plural = if (chat.type == "group") "groups" else "channels"
+                                        val response = JSONObject(novaRequest(
+                                            "/api/" + plural + "/" + chat.id + "/invite-links",
+                                            "POST",
+                                            JSONObject().put("expiresInSeconds", expires).put("maxUses", maxUses),
+                                            token
+                                        ))
+                                        inviteUrl = response.optString("inviteUrl")
+                                        if (inviteUrl.isBlank()) throw IllegalStateException("سرور لینک دعوت معتبر برنگرداند")
+                                    } catch (e: Exception) {
+                                        inviteError = e.message ?: "ساخت لینک دعوت ناموفق بود"
+                                    } finally { inviteBusy = false }
+                                }
+                            }
+                        }
+                    }
+                ) { Text(if (inviteUrl.isNotBlank()) "کپی لینک" else if (inviteBusy) "در حال ساخت…" else "ساخت لینک") }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!inviteBusy) inviteDialog = false }) { Text("بستن") }
+            }
+        )
+    }
+
     if (confirmChatDelete) {
         val destructive = pendingChatDelete == "direct_all" || pendingChatDelete == "group" || pendingChatDelete == "channel"
         AlertDialog(
