@@ -1802,7 +1802,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     val content = draft.trim()
                     if (content.isNotEmpty()) {
                         val target = replyTarget
-                        val outgoing = if (target != null) "[[reply:" + target.senderName.ifBlank { target.sender } + "]]\\n" + target.text.take(300) + "\\n[[/reply]]\\n" + content else content
+                        val outgoing = if (target != null) "[[reply:" + target.senderName.ifBlank { target.sender } + "]]\n" + target.text.take(300) + "\n[[/reply]]\n" + content else content
                         onSend(outgoing, target?.id)
                         replyTarget = null
                     }
