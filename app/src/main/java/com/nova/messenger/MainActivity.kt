@@ -509,6 +509,7 @@ private fun NovaRoot() {
     var showNewMessage by remember { mutableStateOf(false) }
     var filter by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
+    var searchedUsers by remember { mutableStateOf(listOf<NovaChat>()) }
     var chats by remember { mutableStateOf(listOf<NovaChat>()) }
     var pinnedChats by remember {
         mutableStateOf(
@@ -526,6 +527,25 @@ private fun NovaRoot() {
     var incomingMode by remember { mutableStateOf("audio") }
     var isIncomingCall by remember { mutableStateOf(false) }
     var incomingCallClient by remember { mutableStateOf<CallSignalingClient?>(null) }
+    LaunchedEffect(query, tab, token) {
+        val term = query.trim().removePrefix("@")
+        if (tab != 0 || token.isNullOrBlank() || term.length < 2) {
+            searchedUsers = emptyList()
+        } else {
+            delay(350)
+            if (query.trim().removePrefix("@") == term && tab == 0) {
+                try {
+                    val results = JSONArray(novaRequest("/api/users/search?q=" + Uri.encode(term), token = token))
+                    searchedUsers = (0 until results.length()).map { index ->
+                        val user = results.getJSONObject(index)
+                        val username = user.optString("username")
+                        NovaChat(username, user.optString("displayName").ifBlank { username }, "شروع گفت‌وگوی خصوصی · @" + username, "direct")
+                    }.filterNot { user -> chats.any { it.type == "direct" && it.id.equals(user.id, true) } }
+                } catch (_: Exception) { searchedUsers = emptyList() }
+            }
+        }
+    }
+
     var messages by remember { mutableStateOf(listOf<NovaMessage>()) }
     var draft by remember { mutableStateOf("") }
     fun draftKey(chat: NovaChat) = "draft_" + me + "_" + chat.type + "_" + chat.id
@@ -937,7 +957,7 @@ private fun NovaRoot() {
                         val filteredList = if (tab == 0 && filter == 1) {
                             list.filter { it.type == "direct" || it.type == "support" || it.type == "saved" }
                         } else list
-                        val shown = filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) }.sortedWith(compareBy<NovaChat> { val pinIndex = pinnedChats.indexOf(it.type + ":" + it.id); if (pinIndex >= 0) pinIndex else Int.MAX_VALUE }.thenBy { it.name.lowercase() })
+                        val shown = (filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) } + if (tab == 0) searchedUsers else emptyList()).distinctBy { it.type + ":" + it.id }.sortedWith(compareBy<NovaChat> { val pinIndex = pinnedChats.indexOf(it.type + ":" + it.id); if (pinIndex >= 0) pinIndex else Int.MAX_VALUE }.thenBy { it.name.lowercase() })
                         if (shown.isEmpty()) {
                             EmptyState(if (query.isNotBlank()) "نتیجه‌ای پیدا نشد" else if (tab == 0) "هنوز گفت‌وگویی نداری" else "هنوز موردی ساخته نشده", "برای شروع، دکمه پایین صفحه را بزن.")
                         } else {
