@@ -519,7 +519,7 @@ private fun NovaRoot() {
                     chats = (0 until d.length()).map { i -> val o=d.getJSONObject(i); NovaChat(o.optString("username"),o.optString("displayName").ifBlank { o.optString("username") },o.optString("lastMessage"), verified = o.optBoolean("verified"), owner = o.optBoolean("owner")) }
                     chats = listOf(NovaChat("official_support", "پشتیبانی رسمی", "پیام‌های رسمی NOVA", "support"), NovaChat("saved", "پیام‌های ذخیره‌شده", "فضای شخصی", "saved")) + chats
                     val g = JSONArray(prefs.getString("cache_groups", "[]"))
-                    groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true)) }
+                    groups = (0 until g.length()).map { i -> val o=g.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),"گروه · "+o.optString("owner"),"group",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true), owner = o.optString("owner") == me) }
                     val ch = JSONArray(prefs.getString("cache_channels", "[]"))
                     channels = (0 until ch.length()).map { i -> val o=ch.getJSONObject(i); NovaChat(o.optString("id"),o.optString("name"),o.optString("description"),"channel",o.optInt("members"), avatarMediaId = o.optString("avatarMediaId"), joined = o.optBoolean("joined", true), owner = o.optString("owner") == me) }
                 } catch (_: Exception) { }
@@ -1233,8 +1233,55 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var channelPublicUsername by remember { mutableStateOf("") }
     var channelSettingsBusy by remember { mutableStateOf(false) }
     var channelSettingsError by remember { mutableStateOf("") }
+    var reactionState by remember { mutableStateOf(JSONObject()) }
+    var pinnedMessageId by remember { mutableStateOf(0L) }
+    var editTarget by remember { mutableStateOf<NovaMessage?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var editBusy by remember { mutableStateOf(false) }
+    var editError by remember { mutableStateOf("") }
     var profileLoading by remember { mutableStateOf(false) }
     var profileData by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(chat.id, chat.type, messages.size) {
+        if (chat.type in setOf("direct","group","channel")) {
+            try {
+                reactionState = JSONObject(novaRequest("/api/reactions?type=" + chat.type + "&chatId=" + chat.id, token = token))
+                val pin = JSONObject(novaRequest("/api/pins?type=" + chat.type + "&chatId=" + chat.id, token = token))
+                pinnedMessageId = if (pin.optBoolean("pinned")) pin.optLong("messageId") else 0L
+            } catch (_: Exception) { reactionState = JSONObject(); pinnedMessageId = 0L }
+        }
+    }
+    suspend fun reactToMessage(message: NovaMessage, emoji: String) {
+        try {
+            novaRequest("/api/reactions", "POST", JSONObject().put("type",chat.type).put("chatId",chat.id).put("messageId",message.id).put("emoji",emoji), token)
+            reactionState = JSONObject(novaRequest("/api/reactions?type=" + chat.type + "&chatId=" + chat.id, token = token))
+            messageMenuId = null
+        } catch (e: Exception) { mediaNotice = e.message ?: "ثبت واکنش ناموفق بود" }
+    }
+    suspend fun pinMessage(message: NovaMessage) {
+        try {
+            novaRequest("/api/pins", "POST", JSONObject().put("type",chat.type).put("chatId",chat.id).put("messageId",message.id), token)
+            pinnedMessageId = message.id
+            mediaNotice = "پیام سنجاق شد"
+            messageMenuId = null
+        } catch (e: Exception) { mediaNotice = e.message ?: "سنجاق پیام ناموفق بود" }
+    }
+    suspend fun unpinMessage() {
+        try {
+            novaRequest("/api/pins?type=" + chat.type + "&chatId=" + chat.id, "DELETE", token = token)
+            pinnedMessageId = 0L
+            mediaNotice = "پیام از سنجاق برداشته شد"
+        } catch (e: Exception) { mediaNotice = e.message ?: "برداشتن سنجاق ناموفق بود" }
+    }
+    suspend fun saveEditedMessage(message: NovaMessage) {
+        try {
+            editBusy = true
+            novaRequest("/api/message-edit", "PUT", JSONObject().put("type",chat.type).put("chatId",chat.id).put("messageId",message.id).put("text",editText), token)
+            editTarget = null
+            mediaNotice = "پیام ویرایش شد"
+            onRefresh()
+        } catch (e: Exception) { editError = e.message ?: "ویرایش پیام ناموفق بود" }
+        finally { editBusy = false }
+    }
     LaunchedEffect(showProfile, chat.id) {
         if (showProfile && chat.type == "direct") {
             profileLoading = true
@@ -1441,6 +1488,23 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
         }
+        if (pinnedMessageId > 0L) {
+            val pinned = messages.firstOrNull { it.id == pinnedMessageId }
+            Surface(color = Color(0xFFE7F2FC), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable {
+                val index = messages.indexOfFirst { it.id == pinnedMessageId }
+                if (index >= 0) scope.launch { messageListState.animateScrollToItem(index) }
+            }) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.PushPin, null, tint = Teal, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("پیام سنجاق‌شده", color = Teal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text(pinned?.text?.take(90) ?: "برای مشاهده پیام سنجاق‌شده بزن", color = Ink, fontSize = 12.sp, maxLines = 1)
+                    }
+                    if (chat.type == "direct" || chat.owner) IconButton(onClick = { scope.launch { unpinMessage() } }) { Icon(Icons.Filled.Close, "برداشتن سنجاق", tint = Muted) }
+                }
+            }
+        }
         LazyColumn(state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { msg ->
                 val mine = msg.sender == me
@@ -1501,7 +1565,19 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                     Text(replyMatch.groupValues[3], color = Ink, fontSize = 14.sp)
                                 } else Text(messageBody, color = Ink, fontSize = 14.sp)
                             }
+                            val reactionItems = reactionState.optJSONArray(msg.id.toString())
+                            if (reactionItems != null && reactionItems.length() > 0) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                    for (ri in 0 until reactionItems.length()) {
+                                        val item = reactionItems.optJSONObject(ri) ?: continue
+                                        Surface(color = if (item.optBoolean("mine")) Color(0xFFD8EAFE) else Color(0xFFF0F2F5), shape = RoundedCornerShape(12.dp), modifier = Modifier.clickable { scope.launch { reactToMessage(msg, item.optString("emoji")) } }) {
+                                            Text(item.optString("emoji") + " " + item.optInt("count"), color = Ink, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                                        }
+                                    }
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (pinnedMessageId == msg.id) Icon(Icons.Filled.PushPin, "سنجاق‌شده", tint = Teal, modifier = Modifier.size(11.dp))
                                 Text(if (msg.time > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else "", color = Muted, fontSize = 9.sp)
                                 if (mine && chat.type == "direct") Text(if (msg.read) "✓✓" else "✓", color = if (msg.read) Color(0xFF2795E9) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Box {
@@ -1513,6 +1589,11 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                             DropdownMenuItem(text = { Text("حذف از ذخیره‌شده‌ها") }, onClick = { scope.launch { deleteMessage(msg.id, "me") } })
                                         } else {
                                             DropdownMenuItem(text = { Text(if (english) "Reply" else "پاسخ") }, onClick = { replyTarget = msg; messageMenuId = null })
+                                            listOf("❤️","👍","👎","🔥","🥰","👏","😁").forEach { emoji ->
+                                                DropdownMenuItem(text = { Text("واکنش  " + emoji) }, onClick = { scope.launch { reactToMessage(msg, emoji) } })
+                                            }
+                                            if (mine) DropdownMenuItem(text = { Text("ویرایش پیام") }, onClick = { editTarget = msg; editText = msg.text; editError = ""; messageMenuId = null })
+                                            if (chat.type == "direct" || chat.owner) DropdownMenuItem(text = { Text(if (pinnedMessageId == msg.id) "برداشتن سنجاق" else "سنجاق کردن") }, onClick = { scope.launch { if (pinnedMessageId == msg.id) unpinMessage() else pinMessage(msg) } })
                                             DropdownMenuItem(text = { Text(if (english) "Copy" else "کپی") }, onClick = {
                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NOVA message", msg.text))
@@ -1647,6 +1728,20 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             },
             confirmButton = { TextButton(onClick = { showProfile = false }) { Text("بستن") } }
+        )
+    }
+    if (editTarget != null) {
+        AlertDialog(
+            onDismissRequest = { if (!editBusy) editTarget = null },
+            title = { Text("ویرایش پیام") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = editText, onValueChange = { editText = it.take(4000) }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6, enabled = !editBusy, label = { Text("متن پیام") })
+                    if (editError.isNotBlank()) Text(editError, color = Color(0xFFB54747), fontSize = 11.sp)
+                }
+            },
+            confirmButton = { TextButton(enabled = !editBusy && editText.isNotBlank(), onClick = { editTarget?.let { target -> scope.launch { saveEditedMessage(target) } } }) { Text(if (editBusy) "در حال ذخیره…" else "ذخیره") } },
+            dismissButton = { TextButton(enabled = !editBusy, onClick = { editTarget = null }) { Text("انصراف") } }
         )
     }
     if (channelSettingsDialog) {
