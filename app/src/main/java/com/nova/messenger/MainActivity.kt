@@ -2462,11 +2462,16 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
         }
     }
     Column(Modifier.fillMaxSize().background(if (dark) Color(0xFF101923) else Color(0xFFF1F3F5)).verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth().background(if (dark) Color(0xFF192635) else Color.White).padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (page != "home") IconButton(onClick = { page = "home" }) { Icon(Icons.Filled.ArrowBack, null, tint = if (dark) White else Ink) }
+        Row(Modifier.fillMaxWidth().background(Color(0xFF3390EC)).padding(horizontal = 8.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (page != "home") IconButton(onClick = { page = "home" }) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
             Column(Modifier.weight(1f).padding(start = if (page == "home") 16.dp else 0.dp)) {
-                Text(title, color = if (dark) White else Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                if (page == "home") Text("تنظیمات حساب و برنامه", color = Muted, fontSize = 11.sp)
+                Text(title, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                if (page == "home") Text("حساب، حریم خصوصی و تنظیمات NOVA", color = White.copy(alpha = 0.86f), fontSize = 11.sp)
+            }
+            if (page == "home") {
+                Box(Modifier.padding(end = 8.dp).size(34.dp).background(White.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Settings, null, tint = White, modifier = Modifier.size(19.dp))
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -2513,11 +2518,23 @@ private fun SettingsScreen(username: String, displayName: String, phoneNumber: S
             Text("NOVA Messenger", color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(18.dp))
         } else if (page == "profile") {
             SectionCard {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(editedName, { editedName = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
-                    OutlinedTextField(editedBio, { editedBio = it.take(160) }, Modifier.fillMaxWidth(), label = { Text("بیوگرافی") }, minLines = 2, maxLines = 3)
-                    OutlinedTextField(editedPhone, { editedPhone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("شماره تلفن (اختیاری)") }, singleLine = true)
-                    Button(onClick = { onSaveProfile(editedName.trim(), editedPhone.trim(), editedBio.trim()) }, enabled = !busy && editedName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(if (busy) "در حال ذخیره…" else "ذخیره تغییرات") }
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(Modifier.size(78.dp).background(Brush.linearGradient(listOf(Color(0xFF176FC1), Color(0xFF55B5F5))), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(displayName.ifBlank { username }.take(1).uppercase(), color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("@$username", color = Muted, fontSize = 12.sp)
+                        Text("اطلاعات نمایشی حساب NOVA", color = Muted, fontSize = 11.sp)
+                    }
+                    OutlinedTextField(editedName, { editedName = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, leadingIcon = { Icon(Icons.Filled.Badge, null) }, singleLine = true)
+                    OutlinedTextField(editedBio, { editedBio = it.take(160) }, Modifier.fillMaxWidth(), label = { Text("بیوگرافی") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, minLines = 2, maxLines = 3)
+                    OutlinedTextField(editedPhone, { editedPhone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("شماره تلفن (اختیاری)") }, leadingIcon = { Icon(Icons.Filled.Phone, null) }, singleLine = true)
+                    Text("نام کاربری: @$username  ·  برای تغییر نام کاربری باید قابلیت جداگانه‌ای در سرور پیاده‌سازی شود.", color = Muted, fontSize = 10.sp)
+                    Button(onClick = { onSaveProfile(editedName.trim(), editedPhone.trim(), editedBio.trim()) }, enabled = !busy && editedName.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Filled.Check, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (busy) "در حال ذخیره…" else "ذخیره تغییرات")
+                    }
                 }
             }
         } else if (page == "privacy") {
