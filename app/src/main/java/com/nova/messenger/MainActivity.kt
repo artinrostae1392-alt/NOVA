@@ -1626,8 +1626,10 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (showDateDivider) {
-                        Surface(color = Color(0xCC657786), shape = RoundedCornerShape(14.dp)) {
-                            Text(java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(msg.time)), color = White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp))
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Surface(color = Color(0xCC657786), shape = RoundedCornerShape(14.dp)) {
+                                Text(java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(msg.time)), color = White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp))
+                            }
                         }
                     }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
