@@ -401,6 +401,13 @@ private suspend fun openNovaMedia(context: Context, mediaId: String, token: Stri
             viewConnection.readTimeout = 8000
             viewConnection.inputStream.use { it.readBytes() }
             viewConnection.disconnect()
+            val downloadConnection = URL(NOVA_API + "/api/media/" + mediaId + "/download").openConnection() as HttpURLConnection
+            downloadConnection.requestMethod = "POST"
+            downloadConnection.setRequestProperty("Authorization", "Bearer " + token)
+            downloadConnection.connectTimeout = 8000
+            downloadConnection.readTimeout = 8000
+            downloadConnection.inputStream.use { it.readBytes() }
+            downloadConnection.disconnect()
         } catch (_: Exception) { }
 
         val connection = URL(NOVA_API + "/api/media/" + mediaId).openConnection() as HttpURLConnection
@@ -437,9 +444,9 @@ private suspend fun openNovaMedia(context: Context, mediaId: String, token: Stri
 }
 
 @Composable
-private fun MediaStatsBar(mediaId: String, token: String) {
+private fun MediaStatsBar(mediaId: String, token: String, refreshKey: Int) {
     var stats by remember(mediaId) { mutableStateOf<JSONObject?>(null) }
-    LaunchedEffect(mediaId, token) {
+    LaunchedEffect(mediaId, token, refreshKey) {
         try { stats = JSONObject(novaRequest("/api/media/" + mediaId + "/stats", token = token)) }
         catch (_: Exception) { stats = null }
     }
@@ -1580,9 +1587,10 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                     } else mediaNotice = "این استیکر قبلاً ذخیره شده است"
                                 }) { Icon(Icons.Filled.BookmarkAdd, null, tint = Teal); Text("ذخیره در استیکرهای من", color = Teal, fontSize = 11.sp) }
                             } else if (mediaId != null) {
+                                var mediaStatsRefresh by remember(mediaId) { mutableIntStateOf(0) }
                                 TextButton(onClick = {
                                     scope.launch {
-                                        try { openNovaMedia(context, mediaId, token) }
+                                        try { openNovaMedia(context, mediaId, token); mediaStatsRefresh++ }
                                         catch (e: Exception) { mediaNotice = e.message ?: "بازکردن فایل ناموفق بود" }
                                     }
                                 }) {
@@ -1590,7 +1598,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                     Spacer(Modifier.width(5.dp))
                                     Text("پیوست رسانه · برای بازکردن بزن", color = Teal, fontSize = 12.sp)
                                 }
-                                MediaStatsBar(mediaId, token)
+                                MediaStatsBar(mediaId, token, mediaStatsRefresh)
                             } else {
                                 val forwardedMatch = Regex("^\\[\\[forwarded:([^]]+)]]\\n([\\s\\S]*)$").find(msg.text)
                                 val messageBody = forwardedMatch?.groupValues?.getOrNull(2) ?: msg.text
