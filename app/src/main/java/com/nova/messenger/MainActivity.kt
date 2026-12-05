@@ -514,6 +514,7 @@ private fun NovaRoot() {
                 ?: prefs.getStringSet("pinned_chats", emptySet())?.toList()?.sorted().orEmpty()
         )
     }
+    var mutedChats by remember { mutableStateOf(prefs.getStringSet("muted_chats", emptySet())?.toSet() ?: emptySet()) }
     var groups by remember { mutableStateOf(listOf<NovaChat>()) }
     var channels by remember { mutableStateOf(listOf<NovaChat>()) }
     var active by remember { mutableStateOf<NovaChat?>(null) }
@@ -941,10 +942,14 @@ private fun NovaRoot() {
                             LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
                                 items(shown, key = { "chat_" + it.type + "_" + it.id }) { chat ->
                                     val isPinned = pinnedChats.contains(chat.type + ":" + chat.id)
-                                    ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty(), isPinned, {
-                                        val key = chat.type + ":" + chat.id
-                                        pinnedChats = if (isPinned) pinnedChats - key else pinnedChats + key
+                                    val chatKey = chat.type + ":" + chat.id
+                                    val isMuted = mutedChats.contains(chatKey)
+                                    ChatRowItem(chat, scheme.surface, scheme.onSurface, token.orEmpty(), isPinned, isMuted, {
+                                        pinnedChats = if (isPinned) pinnedChats - chatKey else pinnedChats + chatKey
                                         prefs.edit().putString("pinned_order", pinnedChats.joinToString("\n")).remove("pinned_chats").apply()
+                                    }, {
+                                        mutedChats = if (isMuted) mutedChats - chatKey else mutedChats + chatKey
+                                        prefs.edit().putStringSet("muted_chats", mutedChats).apply()
                                     }) {
                                         if ((chat.type == "group" || chat.type == "channel") && !chat.joined) {
                                             scope.launch {
@@ -1257,7 +1262,8 @@ private fun NewMessageScreen(
 }
 
 @Composable
-private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, pinned: Boolean, onTogglePin: () -> Unit, onClick: () -> Unit) {
+private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: String, pinned: Boolean, muted: Boolean, onTogglePin: () -> Unit, onToggleMute: () -> Unit, onClick: () -> Unit) {
+    var menuExpanded by remember { mutableStateOf(false) }
     val isDark = surface == Color(0xFF192635)
     val badgeColor = when (chat.type) {
         "group" -> Color(0xFF26A69A)
@@ -1324,10 +1330,32 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
                     }
                 }
             }
-            IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.PushPin, if (pinned) "برداشتن سنجاق" else "سنجاق گفتگو", tint = if (pinned) Color(0xFF3390EC) else Muted, modifier = Modifier.size(18.dp))
+            if (muted) {
+                Icon(Icons.Filled.NotificationsOff, "بی‌صدا", tint = Muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(3.dp))
             }
-            Spacer(Modifier.width(2.dp))
+            if (pinned) {
+                Icon(Icons.Filled.PushPin, "سنجاق‌شده", tint = Color(0xFF3390EC), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(3.dp))
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Filled.MoreVert, "گزینه‌های گفتگو", tint = Muted, modifier = Modifier.size(19.dp))
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (pinned) "برداشتن سنجاق" else "سنجاق گفتگو") },
+                        leadingIcon = { Icon(Icons.Filled.PushPin, null) },
+                        onClick = { menuExpanded = false; onTogglePin() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (muted) "فعال‌کردن اعلان‌ها" else "بی‌صدا کردن گفتگو") },
+                        leadingIcon = { Icon(if (muted) Icons.Filled.Notifications else Icons.Filled.NotificationsOff, null) },
+                        onClick = { menuExpanded = false; onToggleMute() }
+                    )
+                }
+            }
+            Spacer(Modifier.width(1.dp))
             Icon(Icons.Filled.ChevronLeft, null, tint = if (isDark) Color(0xFF8293A3) else Color(0xFFB0BAC4), modifier = Modifier.size(19.dp))
         }
         HorizontalDivider(
