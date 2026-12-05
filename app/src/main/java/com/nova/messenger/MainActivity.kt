@@ -1824,8 +1824,9 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
                 OutlinedTextField(draft, onDraft, Modifier.weight(1f), enabled = featureFlags.optBoolean("text_messages", true), placeholder = { Text(if (featureFlags.optBoolean("text_messages", true)) { if (english) "Message…" else "پیام…" } else "ارسال پیام متنی غیرفعال است") }, maxLines = 4, shape = RoundedCornerShape(26.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color(0xFF3390EC), unfocusedContainerColor = White, focusedContainerColor = White, cursorColor = Color(0xFF3390EC)))
                 Spacer(Modifier.width(7.dp))
-                FloatingActionButton(onClick = {
-                    if (featureFlags.optBoolean("text_messages", true) && !busy) {
+                FloatingActionButton(
+                    onClick = {
+                    if (featureFlags.optBoolean("text_messages", true) && !busy && !sendingMedia) {
                         val content = draft.trim()
                         if (content.isNotEmpty()) {
                             val target = replyTarget
@@ -1834,7 +1835,9 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             replyTarget = null
                         }
                     }
-                }, containerColor = Color(0xFF3390EC), contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
+                }, enabled = draft.isNotBlank() && !busy && !sendingMedia && featureFlags.optBoolean("text_messages", true),
+                    containerColor = Color(0xFF3390EC), contentColor = White, modifier = Modifier.size(48.dp)
+                ) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, if (english) "Send message" else "ارسال پیام") }
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
         }
