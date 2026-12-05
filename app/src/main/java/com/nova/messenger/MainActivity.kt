@@ -850,9 +850,9 @@ private fun NovaRoot() {
                     if (tab == 4) {
                         VoiceRoomsScreen(rooms = voiceRooms, token = token.orEmpty(), currentUser = me, onRefresh = { loadVoiceRooms() }, onNotice = { notice = it }, onRoomsChanged = { loadVoiceRooms() })
                     } else {
-                    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF176FC1), Color(0xFF3390EC), Color(0xFF58B2F5)))).padding(start = 18.dp, end = 12.dp, top = 15.dp, bottom = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(46.dp).background(Color.White.copy(alpha = 0.96f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                            Text("N", color = Color(0xFF1678CE), fontSize = 27.sp, fontWeight = FontWeight.Black)
+                    Row(Modifier.fillMaxWidth().background(Color(0xFF3390EC)).padding(start = 16.dp, end = 10.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+                            Text("N", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -874,7 +874,7 @@ private fun NovaRoot() {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                             placeholder = { Text("جست‌وجوی گفت‌وگو، شخص یا گروه", fontSize = 13.sp) },
                             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Muted) },
                             trailingIcon = {
@@ -1532,8 +1532,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
         }
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFFEAF1F8))) {
-        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF176FC1), Color(0xFF3390EC), Color(0xFF58B2F5)))).padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE8F1F8), Color(0xFFDDEAF4), Color(0xFFEAF1F8))))) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF3390EC)).padding(horizontal = 6.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
             NovaAvatar(chat.avatarMediaId, token, chat.name, 42.dp, Color.White.copy(alpha = 0.2f))
             Spacer(Modifier.width(10.dp))
@@ -1620,7 +1620,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
-                    Surface(color = if (mine) Color(0xFFDCEBFA) else White, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp, modifier = Modifier.widthIn(max = 300.dp).animateContentSize()) {
+                    Surface(color = if (mine) Color(0xFFD7EAFB) else Color(0xFFFFFFFF), shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 320.dp).animateContentSize()) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                             if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
@@ -1791,7 +1791,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
                 }
-                OutlinedTextField(draft, onDraft, Modifier.weight(1f), enabled = featureFlags.optBoolean("text_messages", true), placeholder = { Text(if (featureFlags.optBoolean("text_messages", true)) { if (english) "Write a message…" else "پیام بنویس…" } else "ارسال پیام متنی غیرفعال است") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
+                OutlinedTextField(draft, onDraft, Modifier.weight(1f), enabled = featureFlags.optBoolean("text_messages", true), placeholder = { Text(if (featureFlags.optBoolean("text_messages", true)) { if (english) "Message…" else "پیام…" } else "ارسال پیام متنی غیرفعال است") }, maxLines = 4, shape = RoundedCornerShape(26.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color(0xFF3390EC), unfocusedContainerColor = White, focusedContainerColor = White, cursorColor = Color(0xFF3390EC)))
                 Spacer(Modifier.width(7.dp))
                 FloatingActionButton(onClick = {
                     if (featureFlags.optBoolean("text_messages", true) && !busy) {
@@ -1803,7 +1803,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             replyTarget = null
                         }
                     }
-                }, containerColor = Teal, contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
+                }, containerColor = Color(0xFF3390EC), contentColor = White, modifier = Modifier.size(48.dp)) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, null) }
             }
             if (sendingMedia) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp), color = Teal)
         }
