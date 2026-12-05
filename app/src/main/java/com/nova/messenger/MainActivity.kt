@@ -46,8 +46,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -1851,8 +1851,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 Spacer(Modifier.width(7.dp))
                 FloatingActionButton(
                     onClick = { submitDraft() },
-                    enabled = draft.isNotBlank() && !busy && !sendingMedia && featureFlags.optBoolean("text_messages", true),
-                    containerColor = Color(0xFF3390EC),
+                    containerColor = if (draft.isNotBlank() && !busy && !sendingMedia && featureFlags.optBoolean("text_messages", true)) Color(0xFF3390EC) else Color(0xFF9DB9D0),
                     contentColor = White,
                     modifier = Modifier.size(48.dp)
                 ) { Icon(if (busy || sendingMedia) Icons.Filled.HourglassTop else Icons.Filled.Send, if (english) "Send message" else "ارسال پیام") }
