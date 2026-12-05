@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -1169,7 +1170,7 @@ private fun NewMessageScreen(
     var searchBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun searchUsers() {
-        val q = search.trim()
+        val q = search.trim().removePrefix("@")
         if (q.isBlank()) { foundUsers = emptyList(); return }
         searchBusy = true
         scope.launch {
@@ -1376,6 +1377,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var confirmChatDelete by remember { mutableStateOf(false) }
     var pendingChatDelete by remember { mutableStateOf("") }
     var messageMenuId by remember { mutableStateOf<Long?>(null) }
+    var mentionSuggestions by remember { mutableStateOf(listOf<NovaChat>()) }
+    var mentionQuery by remember { mutableStateOf("") }
     var replyTarget by remember { mutableStateOf<NovaMessage?>(null) }
     var showProfile by remember { mutableStateOf(false) }
     var inviteDialog by remember { mutableStateOf(false) }
@@ -1398,6 +1401,27 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var editError by remember { mutableStateOf("") }
     var profileLoading by remember { mutableStateOf(false) }
     var profileData by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(draft, chat.id, chat.type) {
+        val match = Regex("(?:^|\\s)@([A-Za-z0-9_]{2,32})$").find(draft)
+        if (match == null || chat.type !in setOf("group", "channel")) {
+            mentionSuggestions = emptyList()
+            mentionQuery = ""
+        } else {
+            val query = match.groupValues[1]
+            mentionQuery = query
+            delay(250)
+            if (mentionQuery == query) {
+                try {
+                    val users = JSONArray(novaRequest("/api/users/search?q=" + Uri.encode(query), token = token))
+                    mentionSuggestions = (0 until users.length()).map { i ->
+                        val user = users.getJSONObject(i)
+                        val username = user.optString("username")
+                        NovaChat(username, user.optString("displayName").ifBlank { username }, "@" + username, "direct")
+                    }
+                } catch (_: Exception) { mentionSuggestions = emptyList() }
+            }
+        }
+    }
     LaunchedEffect(chat.id, chat.type, messages.size) {
         if (chat.type in setOf("direct","group","channel")) {
             try {
@@ -1704,7 +1728,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                         }
                     }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
-                    Surface(color = if (mine) Color(0xFFD7EAFB) else Color(0xFFFFFFFF), shape = bubbleShape, shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 320.dp).animateContentSize()) {
+                    Surface(color = if (mine) Color(0xFFD7EAFB) else Color(0xFFFFFFFF), shape = bubbleShape, shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 320.dp).animateContentSize().pointerInput(msg.id) { detectTapGestures(onLongPress = { messageMenuId = msg.id }) }) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                             if (!mine && chat.type != "direct" && (previousMessage == null || previousMessage.sender != msg.sender)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
@@ -1866,6 +1890,29 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                         Text(replyTarget!!.text.take(100), color = Muted, fontSize = 10.sp, maxLines = 1)
                     }
                     IconButton(onClick = { replyTarget = null }) { Icon(Icons.Filled.Close, "لغو پاسخ", tint = Muted) }
+                }
+            }
+            if (mentionSuggestions.isNotEmpty()) {
+                Card(modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFF7FAFE))) {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        Text("افراد", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 13.dp, vertical = 4.dp))
+                        mentionSuggestions.take(5).forEach { user ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                val updated = Regex("@[A-Za-z0-9_]{2,32}$").replace(draft, "@" + user.id + " ")
+                                onDraft(updated)
+                                mentionSuggestions = emptyList()
+                            }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(34.dp).background(avatarColor(user.name), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text(user.name.take(1).uppercase(), color = White, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(9.dp))
+                                Column {
+                                    Text(user.name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("@" + user.id, color = Muted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
