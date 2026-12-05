@@ -1233,6 +1233,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var channelPublicUsername by remember { mutableStateOf("") }
     var channelSettingsBusy by remember { mutableStateOf(false) }
     var channelSettingsError by remember { mutableStateOf("") }
+    var channelStats by remember { mutableStateOf<JSONObject?>(null) }
     var reactionState by remember { mutableStateOf(JSONObject()) }
     var pinnedMessageId by remember { mutableStateOf(0L) }
     var editTarget by remember { mutableStateOf<NovaMessage?>(null) }
@@ -1463,6 +1464,13 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             inviteExpiresSeconds = "0"
                             inviteMaxUses = "0"
                             inviteDialog = true
+                        })
+                        if (chat.type == "channel" && chat.owner) DropdownMenuItem(text = { Text("آمار کانال") }, onClick = {
+                            showChatMenu = false
+                            scope.launch {
+                                try { channelStats = JSONObject(novaRequest("/api/channels/" + chat.id + "/stats", token = token)) }
+                                catch (e: Exception) { mediaNotice = e.message ?: "دریافت آمار کانال ناموفق بود" }
+                            }
                         })
                         if (chat.type == "channel" && chat.owner) DropdownMenuItem(text = { Text("تنظیمات کانال") }, onClick = {
                             showChatMenu = false
@@ -1742,6 +1750,34 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             },
             confirmButton = { TextButton(enabled = !editBusy && editText.isNotBlank(), onClick = { editTarget?.let { target -> scope.launch { saveEditedMessage(target) } } }) { Text(if (editBusy) "در حال ذخیره…" else "ذخیره") } },
             dismissButton = { TextButton(enabled = !editBusy, onClick = { editTarget = null }) { Text("انصراف") } }
+        )
+    }
+    if (channelStats != null) {
+        val stats = channelStats!!
+        val top = stats.optJSONArray("topPosts") ?: JSONArray()
+        AlertDialog(
+            onDismissRequest = { channelStats = null },
+            title = { Text("آمار کانال") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column { Text("اعضا", color = Muted, fontSize = 12.sp); Text(stats.optInt("members").toString(), fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+                        Column { Text("پست‌ها", color = Muted, fontSize = 12.sp); Text(stats.optInt("posts").toString(), fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+                        Column { Text("بازدیدها", color = Muted, fontSize = 12.sp); Text(stats.optInt("totalViews").toString(), fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    Text("بازدید پست‌های اخیر", fontWeight = FontWeight.Bold, color = Ink)
+                    if (top.length() == 0) Text("هنوز پستی ثبت نشده است", color = Muted, fontSize = 12.sp)
+                    for (i in 0 until top.length()) {
+                        val item = top.optJSONObject(i) ?: continue
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(item.optString("preview").take(32), color = Ink, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                            Text(item.optInt("views").toString() + " بازدید", color = Teal, fontSize = 12.sp)
+                        }
+                    }
+                    Text("بازدید هر کاربر برای هر پست یک‌بار شمرده می‌شود.", color = Muted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { channelStats = null }) { Text("بستن") } }
         )
     }
     if (channelSettingsDialog) {
