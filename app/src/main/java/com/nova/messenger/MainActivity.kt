@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -1615,9 +1616,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
         }
         LazyColumn(state = messageListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(messages) { msg ->
+            itemsIndexed(messages) { messageIndex, msg ->
                 val mine = msg.sender == me
-                val messageIndex = messages.indexOf(msg)
                 val previousMessage = messages.getOrNull(messageIndex - 1)
                 val messageDay = if (msg.time > 0L) java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date(msg.time)) else ""
                 val previousDay = if ((previousMessage?.time ?: 0L) > 0L) java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault()).format(java.util.Date(previousMessage!!.time)) else ""
