@@ -393,6 +393,16 @@ private suspend fun downloadNovaSticker(mediaId: String, token: String): Pair<By
 
 private suspend fun openNovaMedia(context: Context, mediaId: String, token: String) {
     val fileAndMime = withContext(Dispatchers.IO) {
+        try {
+            val viewConnection = URL(NOVA_API + "/api/media/" + mediaId + "/view").openConnection() as HttpURLConnection
+            viewConnection.requestMethod = "POST"
+            viewConnection.setRequestProperty("Authorization", "Bearer " + token)
+            viewConnection.connectTimeout = 8000
+            viewConnection.readTimeout = 8000
+            viewConnection.inputStream.use { it.readBytes() }
+            viewConnection.disconnect()
+        } catch (_: Exception) { }
+
         val connection = URL(NOVA_API + "/api/media/" + mediaId).openConnection() as HttpURLConnection
         try {
             connection.setRequestProperty("Authorization", "Bearer " + token)
@@ -424,6 +434,39 @@ private suspend fun openNovaMedia(context: Context, mediaId: String, token: Stri
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(intent)
     }
+}
+
+@Composable
+private fun MediaStatsBar(mediaId: String, token: String) {
+    var stats by remember(mediaId) { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(mediaId, token) {
+        try { stats = JSONObject(novaRequest("/api/media/" + mediaId + "/stats", token = token)) }
+        catch (_: Exception) { stats = null }
+    }
+    val data = stats
+    if (data != null) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(Icons.Filled.Visibility, null, tint = Muted, modifier = Modifier.size(13.dp))
+                Text(data.optInt("views").toString(), color = Muted, fontSize = 10.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(Icons.Filled.Download, null, tint = Muted, modifier = Modifier.size(13.dp))
+                Text(data.optInt("downloads").toString(), color = Muted, fontSize = 10.sp)
+            }
+            Text(formatMediaSize(data.optLong("size")), color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+private fun formatMediaSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
 }
 
 @Composable
@@ -1547,6 +1590,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                                     Spacer(Modifier.width(5.dp))
                                     Text("پیوست رسانه · برای بازکردن بزن", color = Teal, fontSize = 12.sp)
                                 }
+                                MediaStatsBar(mediaId, token)
                             } else {
                                 val forwardedMatch = Regex("^\\[\\[forwarded:([^]]+)]]\\n([\\s\\S]*)$").find(msg.text)
                                 val messageBody = forwardedMatch?.groupValues?.getOrNull(2) ?: msg.text
