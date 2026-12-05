@@ -1228,6 +1228,11 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     var inviteMaxUses by remember { mutableStateOf("0") }
     var inviteBusy by remember { mutableStateOf(false) }
     var inviteError by remember { mutableStateOf("") }
+    var channelSettingsDialog by remember { mutableStateOf(false) }
+    var channelVisibility by remember { mutableStateOf("private") }
+    var channelPublicUsername by remember { mutableStateOf("") }
+    var channelSettingsBusy by remember { mutableStateOf(false) }
+    var channelSettingsError by remember { mutableStateOf("") }
     var profileLoading by remember { mutableStateOf(false) }
     var profileData by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(showProfile, chat.id) {
@@ -1411,6 +1416,20 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                             inviteExpiresSeconds = "0"
                             inviteMaxUses = "0"
                             inviteDialog = true
+                        })
+                        if (chat.type == "channel") DropdownMenuItem(text = { Text("تنظیمات کانال") }, onClick = {
+                            showChatMenu = false
+                            channelSettingsError = ""
+                            channelSettingsBusy = true
+                            scope.launch {
+                                try {
+                                    val settings = JSONObject(novaRequest("/api/channels/" + chat.id + "/settings", token = token))
+                                    channelVisibility = settings.optString("visibility", "private")
+                                    channelPublicUsername = settings.optString("publicUsername")
+                                    channelSettingsDialog = true
+                                } catch (e: Exception) { mediaNotice = e.message ?: "دریافت تنظیمات کانال ناموفق بود" }
+                                finally { channelSettingsBusy = false }
+                            }
                         })
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "تغییر تصویر گروه" else "تغییر تصویر کانال") }, onClick = { showChatMenu = false; avatarPicker.launch("image/*") })
                         DropdownMenuItem(text = { Text(if (chat.type == "group") "حذف گروه" else "حذف کانال") }, onClick = {
@@ -1622,6 +1641,56 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             },
             confirmButton = { TextButton(onClick = { showProfile = false }) { Text("بستن") } }
+        )
+    }
+    if (channelSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!channelSettingsBusy) channelSettingsDialog = false },
+            title = { Text("تنظیمات کانال") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("نوع کانال", fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = channelVisibility == "public", onClick = { channelVisibility = "public" })
+                        Text("عمومی")
+                        Spacer(Modifier.width(16.dp))
+                        RadioButton(selected = channelVisibility == "private", onClick = { channelVisibility = "private" })
+                        Text("خصوصی")
+                    }
+                    if (channelVisibility == "public") {
+                        OutlinedTextField(
+                            value = channelPublicUsername,
+                            onValueChange = { channelPublicUsername = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32) },
+                            label = { Text("نام کاربری عمومی") },
+                            placeholder = { Text("مثلاً nova_news") },
+                            singleLine = true,
+                            enabled = !channelSettingsBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("حداقل ۵ نویسه؛ فقط حروف انگلیسی، عدد و زیرخط. این نام در جست‌وجوی کانال‌های عمومی NOVA استفاده می‌شود.", color = Muted, fontSize = 11.sp)
+                    } else {
+                        Text("کانال خصوصی در فهرست عمومی نمایش داده نمی‌شود و عضویت آن از طریق لینک دعوت انجام می‌شود.", color = Muted, fontSize = 11.sp)
+                    }
+                    if (channelSettingsError.isNotBlank()) Text(channelSettingsError, color = Color(0xFFB54747), fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !channelSettingsBusy && (channelVisibility == "private" || channelPublicUsername.length >= 5), onClick = {
+                    channelSettingsBusy = true
+                    channelSettingsError = ""
+                    scope.launch {
+                        try {
+                            novaRequest("/api/channels/" + chat.id + "/settings", "POST",
+                                JSONObject().put("visibility", channelVisibility).put("publicUsername", channelPublicUsername), token)
+                            mediaNotice = "تنظیمات کانال ذخیره شد"
+                            channelSettingsDialog = false
+                            onRefresh()
+                        } catch (e: Exception) { channelSettingsError = e.message ?: "ذخیره تنظیمات ناموفق بود" }
+                        finally { channelSettingsBusy = false }
+                    }
+                }) { Text(if (channelSettingsBusy) "در حال ذخیره…" else "ذخیره") }
+            },
+            dismissButton = { TextButton(onClick = { channelSettingsDialog = false }) { Text("انصراف") } }
         )
     }
     if (inviteDialog) {
