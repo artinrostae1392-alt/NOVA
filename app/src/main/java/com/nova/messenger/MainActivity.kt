@@ -932,8 +932,8 @@ private fun NovaRoot() {
                             )
                         )
                         if (tab == 0) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                listOf("همه", "شخصی").forEachIndexed { index, label ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                listOf("همه", "شخصی", "گروه‌ها", "کانال‌ها").forEachIndexed { index, label ->
                                     FilterChip(
                                         selected = filter == index,
                                         onClick = { filter = index },
@@ -953,11 +953,16 @@ private fun NovaRoot() {
                                 }
                             }
                         }
-                        val list = when (tab) { 1 -> groups; 2 -> channels; else -> chats }
-                        val filteredList = if (tab == 0 && filter == 1) {
-                            list.filter { it.type == "direct" || it.type == "support" || it.type == "saved" }
+                        val list = when (tab) { 1 -> groups; 2 -> channels; else -> chats + groups + channels }
+                        val filteredList = if (tab == 0) {
+                            when (filter) {
+                                1 -> chats.filter { it.type == "direct" || it.type == "support" || it.type == "saved" }
+                                2 -> groups
+                                3 -> channels
+                                else -> list
+                            }
                         } else list
-                        val shown = (filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) } + if (tab == 0) searchedUsers else emptyList()).distinctBy { it.type + ":" + it.id }.sortedWith(compareBy<NovaChat> { val pinIndex = pinnedChats.indexOf(it.type + ":" + it.id); if (pinIndex >= 0) pinIndex else Int.MAX_VALUE }.thenBy { it.name.lowercase() })
+                        val shown = (filteredList.filter { it.name.contains(query, true) || it.id.contains(query.trim().removePrefix("@"), true) || it.preview.contains(query, true) } + if (tab == 0 && filter <= 1) searchedUsers else emptyList()).distinctBy { it.type + ":" + it.id }.sortedWith(compareBy<NovaChat> { val pinIndex = pinnedChats.indexOf(it.type + ":" + it.id); if (pinIndex >= 0) pinIndex else Int.MAX_VALUE }.thenBy { it.name.lowercase() })
                         if (shown.isEmpty()) {
                             EmptyState(if (query.isNotBlank()) "نتیجه‌ای پیدا نشد" else if (tab == 0) "هنوز گفت‌وگویی نداری" else "هنوز موردی ساخته نشده", "برای شروع، دکمه پایین صفحه را بزن.")
                         } else {
