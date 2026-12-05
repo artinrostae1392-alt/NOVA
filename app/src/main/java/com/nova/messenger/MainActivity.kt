@@ -39,6 +39,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
@@ -748,9 +749,9 @@ private fun NovaRoot() {
                     if (tab == 4) {
                         VoiceRoomsScreen(rooms = voiceRooms, token = token.orEmpty(), currentUser = me, onRefresh = { loadVoiceRooms() }, onNotice = { notice = it }, onRoomsChanged = { loadVoiceRooms() })
                     } else {
-                    Row(Modifier.fillMaxWidth().background(Teal).padding(start = 18.dp, end = 12.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                            Text("N", color = Teal, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF176FC1), Color(0xFF3390EC), Color(0xFF58B2F5)))).padding(start = 18.dp, end = 12.dp, top = 15.dp, bottom = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(46.dp).background(Color.White.copy(alpha = 0.96f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                            Text("N", color = Color(0xFF1678CE), fontSize = 27.sp, fontWeight = FontWeight.Black)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1329,8 +1330,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             }
         }
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFFE7EBF0))) {
-        Row(Modifier.fillMaxWidth().background(Teal).padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFEAF1F8))) {
+        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF176FC1), Color(0xFF3390EC), Color(0xFF58B2F5)))).padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
             NovaAvatar(chat.avatarMediaId, token, chat.name, 42.dp, Color.White.copy(alpha = 0.2f))
             Spacer(Modifier.width(10.dp))
@@ -1371,7 +1372,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 val stickerId = Regex("^\\[\\[sticker:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 val mediaId = Regex("^\\[\\[media:(\\d+)]]$").find(msg.text)?.groupValues?.getOrNull(1)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
-                    Surface(color = if (mine) Color(0xFFDCEFD7) else White, shape = RoundedCornerShape(17.dp), shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 300.dp).animateContentSize()) {
+                    Surface(color = if (mine) Color(0xFFDCEBFA) else White, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp, modifier = Modifier.widthIn(max = 300.dp).animateContentSize()) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                             if (!mine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (msg.verified || msg.sender == "official_support") Icon(Icons.Filled.Verified, "حساب تأییدشده", tint = Color(0xFF2795E9), modifier = Modifier.size(14.dp))
@@ -1488,7 +1489,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
         }
-        if (chat.type != "saved" && chat.type != "support") Column(Modifier.fillMaxWidth().background(Color(0xFFF8FAFA)).imePadding().padding(horizontal = 9.dp, vertical = 7.dp)) {
+        if (chat.type != "saved" && chat.type != "support") Column(Modifier.fillMaxWidth().background(White).imePadding().padding(horizontal = 9.dp, vertical = 8.dp)) {
             if (replyTarget != null) {
                 Row(Modifier.fillMaxWidth().background(Color(0xFFEAF2EF), RoundedCornerShape(10.dp)).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
