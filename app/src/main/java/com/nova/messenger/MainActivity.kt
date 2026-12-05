@@ -805,12 +805,21 @@ private fun NovaRoot() {
                                 val route = when (chat.type) {
                                     "group" -> "/api/groups/" + chat.id + "/messages"
                                     "channel" -> "/api/channels/" + chat.id + "/posts"
+                                    "saved" -> "/api/saved-messages"
                                     else -> "/api/messages"
                                 }
-                                val body = if (chat.type == "direct") JSONObject().put("to", chat.id).put("text", text) else JSONObject().put("text", text)
-                                if (replyToId != null) body.put("replyToId", replyToId)
+                                val body = when (chat.type) {
+                                    "direct" -> JSONObject().put("to", chat.id).put("text", text)
+                                    "saved" -> JSONObject().put("text", text).put("sender", me).put("sourceType", "saved").put("sourceId", "")
+                                    else -> JSONObject().put("text", text)
+                                }
+                                if (replyToId != null && chat.type != "saved") body.put("replyToId", replyToId)
                                 val response = JSONObject(novaRequest(route, "POST", body, token))
-                                val accepted = if (chat.type == "channel") response.optBoolean("published") else response.optBoolean("sent")
+                                val accepted = when (chat.type) {
+                                    "channel" -> response.optBoolean("published")
+                                    "saved" -> response.optBoolean("saved")
+                                    else -> response.optBoolean("sent")
+                                }
                                 if (!accepted) throw IllegalStateException(response.optString("error").ifBlank { "سرور ارسال پیام را تأیید نکرد" })
                                 draft = ""
                                 notice = "پیام با موفقیت به سرور رسید؛ در حال به‌روزرسانی گفتگو…"
@@ -1711,8 +1720,8 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
         }
-        if (chat.type != "saved" && chat.type != "support") Column(Modifier.fillMaxWidth().background(White).imePadding().padding(horizontal = 9.dp, vertical = 8.dp)) {
-            if (replyTarget != null) {
+        if (chat.type != "support") Column(Modifier.fillMaxWidth().background(White).imePadding().padding(horizontal = 9.dp, vertical = 8.dp)) {
+            if (replyTarget != null && chat.type != "saved") {
                 Row(Modifier.fillMaxWidth().background(Color(0xFFEAF2EF), RoundedCornerShape(10.dp)).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("پاسخ به " + replyTarget!!.senderName.ifBlank { replyTarget!!.sender }, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1722,6 +1731,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (chat.type != "saved") {
                 if (featureFlags.optBoolean("photo_sharing", true)) IconButton(onClick = { mediaPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.Image, "ارسال عکس", tint = Teal) }
                 if (featureFlags.optBoolean("file_sharing", true)) {
                     IconButton(onClick = { mediaPicker.launch("video/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.VideoLibrary, "ارسال ویدئو", tint = Teal) }
@@ -1738,6 +1748,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     IconButton(onClick = { stickerPicker.launch("image/*") }, enabled = !sendingMedia) { Icon(Icons.Filled.AddPhotoAlternate, "ارسال استیکر جدید", tint = Teal) }
                 }
                 IconButton(onClick = { showEmoji = !showEmoji }) { Icon(Icons.Filled.EmojiEmotions, "ایموجی", tint = Teal) }
+                }
                 OutlinedTextField(draft, onDraft, Modifier.weight(1f), enabled = featureFlags.optBoolean("text_messages", true), placeholder = { Text(if (featureFlags.optBoolean("text_messages", true)) { if (english) "Write a message…" else "پیام بنویس…" } else "ارسال پیام متنی غیرفعال است") }, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedContainerColor = White, focusedContainerColor = White))
                 Spacer(Modifier.width(7.dp))
                 FloatingActionButton(onClick = {
