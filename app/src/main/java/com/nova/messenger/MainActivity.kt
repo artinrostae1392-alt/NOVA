@@ -784,6 +784,7 @@ private fun NovaRoot() {
                                 val body = if (chat.type == "direct") JSONObject().put("to", chat.id).put("text", forwardedText) else JSONObject().put("text", forwardedText)
                                 novaRequest(route, "POST", body, token)
                                 notice = "پیام فوروارد شد"
+                                restoreDraft(chat)
                                 active = chat
                                 loadMessages(chat)
                             } catch (e: Exception) { notice = e.message ?: "فوروارد پیام ناموفق بود" }
