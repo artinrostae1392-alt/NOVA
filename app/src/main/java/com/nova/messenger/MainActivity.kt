@@ -890,25 +890,48 @@ private fun NovaRoot() {
                     if (tab == 4) {
                         VoiceRoomsScreen(rooms = voiceRooms, token = token.orEmpty(), currentUser = me, onRefresh = { loadVoiceRooms() }, onNotice = { notice = it }, onRoomsChanged = { loadVoiceRooms() })
                     } else {
-                    Row(Modifier.fillMaxWidth().background(Color(0xFF3390EC)).padding(start = 16.dp, end = 10.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).background(Color.White.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                            Text("N", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(when (tab) { 1 -> "گروه‌ها"; 2 -> "کانال‌ها"; else -> "NOVA" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.3.sp)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).background(if (serverOnline) Color(0xFF8AF0BD) else Color(0xFFFFD18B), CircleShape))
-                                Spacer(Modifier.width(6.dp))
-                                Text(when {
-                                    syncing -> "در حال همگام‌سازی"
-                                    !serverOnline -> "در انتظار اتصال"
-                                    else -> "پیام‌رسان امن و سریع"
-                                }, color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp)
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(listOf(Color(0xFF0756A8), Color(0xFF1687E8), Color(0xFF48B5F5))),
+                                RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+                            )
+                            .padding(start = 18.dp, end = 10.dp, top = 18.dp, bottom = 22.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(48.dp)
+                                    .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("N", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                            }
+                            Spacer(Modifier.width(13.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    when (tab) { 1 -> "گروه‌های NOVA"; 2 -> "کانال‌های NOVA"; else -> "NOVA Messenger" },
+                                    color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(7.dp).background(if (serverOnline) Color(0xFF8AF0BD) else Color(0xFFFFD18B), CircleShape))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        when {
+                                            syncing -> "در حال همگام‌سازی"
+                                            !serverOnline -> "سرور در دسترس نیست"
+                                            else -> "پیام‌رسان امن و سریع"
+                                        },
+                                        color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { loadHome() }) {
+                                Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Color.White)
+                            }
+                            IconButton(onClick = { tab = 3 }) {
+                                Icon(Icons.Filled.AccountCircle, "پروفایل و تنظیمات", tint = Color.White)
                             }
                         }
-                        IconButton(onClick = { loadHome() }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Color.White) }
-                        IconButton(onClick = { tab = 3 }) { Icon(Icons.Filled.AccountCircle, "پروفایل و تنظیمات", tint = Color.White) }
                     }
                     if (tab != 3) {
                         OutlinedTextField(
@@ -1306,9 +1329,15 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
         "support" -> Icons.Filled.Verified
         else -> null
     }
-    Column(Modifier.fillMaxWidth().background(surface).clickable(onClick = onClick)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(surface)
+            .clickable(onClick = onClick)
+    ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 13.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(56.dp)) {
@@ -1385,11 +1414,7 @@ private fun ChatRowItem(chat: NovaChat, surface: Color, text: Color, token: Stri
             Spacer(Modifier.width(1.dp))
             Icon(Icons.Filled.ChevronLeft, null, tint = if (isDark) Color(0xFF8293A3) else Color(0xFFB0BAC4), modifier = Modifier.size(19.dp))
         }
-        HorizontalDivider(
-            color = if (isDark) Color(0xFF2A3A49) else Color(0xFFE9EEF3),
-            thickness = 0.7.dp,
-            modifier = Modifier.padding(start = 85.dp)
-        )
+        Spacer(Modifier.height(2.dp))
     }
 }
 
