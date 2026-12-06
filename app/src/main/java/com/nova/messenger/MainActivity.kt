@@ -2,6 +2,9 @@ package com.nova.messenger
 
 import android.Manifest
 import android.os.Bundle
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.os.Build
 import android.media.MediaRecorder
 import android.media.AudioManager
@@ -20,6 +23,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationCompat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -72,12 +76,15 @@ private val Canvas = Color(0xFFF4F7FB)
 private val White = Color.White
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applySharedServerAddress(intent)
         applyInviteIntent(intent)
         window.statusBarColor = android.graphics.Color.rgb(22, 143, 229)
         window.navigationBarColor = android.graphics.Color.rgb(255, 255, 255)
+        createNovaNotificationChannel(this)
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         setContent { CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { NovaRoot() } }
     }
 
@@ -104,6 +111,41 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         applyInviteIntent(intent)
     }
+}
+
+private const val NOVA_NOTIFICATION_CHANNEL = "nova_messages"
+
+private fun createNovaNotificationChannel(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(NOVA_NOTIFICATION_CHANNEL, "اعلان‌های NOVA", NotificationManager.IMPORTANCE_HIGH)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+}
+
+private fun showNovaLiveNotification(context: Context, type: String) {
+    val message = when (type) {
+        "message" -> "پیام خصوصی جدید دریافت شد"
+        "group_message" -> "در یکی از گروه‌ها پیام جدیدی ارسال شد"
+        "channel_post" -> "در یکی از کانال‌ها پست جدیدی منتشر شد"
+        "discussion_message" -> "در گفت‌وگوی کانال پیام جدیدی وجود دارد"
+        else -> return
+    }
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+    val pending = PendingIntent.getActivity(context, type.hashCode(), intent, flags)
+    val notification = NotificationCompat.Builder(context, NOVA_NOTIFICATION_CHANNEL)
+        .setSmallIcon(android.R.drawable.sym_action_chat)
+        .setContentTitle("NOVA")
+        .setContentText(message)
+        .setContentIntent(pending)
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .build()
+    try {
+        NotificationManagerCompat.from(context).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+    } catch (_: SecurityException) { }
 }
 
 private suspend fun novaRequest(path: String, method: String = "GET", body: JSONObject? = null, token: String? = null): String = withContext(Dispatchers.IO) {
@@ -744,10 +786,20 @@ private fun NovaRoot() {
             onDispose { }
         } else {
             val socket = CallSignalingClient(serverUrl, auth, onEvent = { event ->
-                if (event.optString("type") == "read_receipt") {
+                val eventType = event.optString("type")
+                if (eventType == "read_receipt") {
                     active?.takeIf { it.type == "direct" }?.let { loadMessages(it) }
                 }
-                if (event.optString("type") == "call.invite") {
+                if (eventType in setOf("message", "group_message", "channel_post", "discussion_message")) {
+                    showNovaLiveNotification(context.applicationContext, eventType)
+                    active?.let { current ->
+                        if ((eventType == "message" && current.type == "direct") ||
+                            (eventType == "group_message" && current.type == "group") ||
+                            (eventType == "channel_post" && current.type == "channel") ||
+                            (eventType == "discussion_message" && current.type == "channel")) loadMessages(current)
+                    }
+                }
+                if (eventType == "call.invite") {
                     val caller = event.optString("from").trim()
                     val data = event.optJSONObject("data") ?: JSONObject()
                     if (caller.isNotBlank()) {
