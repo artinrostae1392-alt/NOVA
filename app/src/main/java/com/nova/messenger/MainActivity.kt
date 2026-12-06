@@ -2115,6 +2115,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
     if (channelStats != null) {
         val stats = channelStats!!
         val top = stats.optJSONArray("topPosts") ?: JSONArray()
+        val maxPostViews = (0 until top.length()).mapNotNull { top.optJSONObject(it)?.optInt("views") }.maxOrNull()?.coerceAtLeast(1) ?: 1
         AlertDialog(
             onDismissRequest = { channelStats = null },
             title = { Text("آمار کانال") },
@@ -2134,9 +2135,17 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                     if (top.length() == 0) Text("هنوز پستی ثبت نشده است", color = Muted, fontSize = 12.sp)
                     for (i in 0 until top.length()) {
                         val item = top.optJSONObject(i) ?: continue
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(item.optString("preview").take(32), color = Ink, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                            Text(item.optInt("views").toString() + " بازدید", color = Teal, fontSize = 12.sp)
+                        val postViews = item.optInt("views").coerceAtLeast(0)
+                        val ratio = (postViews.toFloat() / maxPostViews.toFloat()).coerceIn(0f, 1f)
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.optString("preview").take(32), color = Ink, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(8.dp))
+                                Text(postViews.toString() + " بازدید", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFFE7EEF5))) {
+                                Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().clip(CircleShape).background(Teal))
+                            }
                         }
                     }
                     Text("بازدید هر کاربر برای هر پست یک‌بار شمرده می‌شود.", color = Muted, fontSize = 10.sp)
