@@ -1716,7 +1716,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
         }
     }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE8F1F8), Color(0xFFDDEAF4), Color(0xFFEAF1F8))))) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFF3390EC)).padding(horizontal = 6.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF2676D2), Color(0xFF3390EC), Color(0xFF43A5E8))), RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)).padding(horizontal = 7.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, null, tint = White) }
             NovaAvatar(chat.avatarMediaId, token, chat.name, 42.dp, Color.White.copy(alpha = 0.2f))
             Spacer(Modifier.width(10.dp))
@@ -1782,7 +1782,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
         }
         if (pinnedMessageId > 0L) {
             val pinned = messages.firstOrNull { it.id == pinnedMessageId }
-            Surface(color = Color(0xFFE7F2FC), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable {
+            Surface(color = Color(0xFFF0F7FF), shape = RoundedCornerShape(14.dp), tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable {
                 val index = messages.indexOfFirst { it.id == pinnedMessageId }
                 if (index >= 0) scope.launch { messageListState.animateScrollToItem(index) }
             }) {
@@ -1975,7 +1975,7 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
                 }
             }
         }
-        if (chat.type != "support" && (chat.type != "channel" || chat.owner)) Column(Modifier.fillMaxWidth().background(White).imePadding().padding(horizontal = 9.dp, vertical = 8.dp)) {
+        if (chat.type != "support" && (chat.type != "channel" || chat.owner)) Column(Modifier.fillMaxWidth().background(White, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).imePadding().padding(horizontal = 10.dp, vertical = 9.dp)) {
             val submitDraft = {
                 if (featureFlags.optBoolean("text_messages", true) && !busy && !sendingMedia) {
                     val content = draft.trim()
