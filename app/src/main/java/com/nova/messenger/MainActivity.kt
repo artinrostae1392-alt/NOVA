@@ -1535,6 +1535,13 @@ private fun ConversationScreen(chat: NovaChat, me: String, token: String, messag
             } catch (_: Exception) { reactionState = JSONObject(); pinnedMessageId = 0L }
         }
     }
+    LaunchedEffect(chat.id, messages.size) {
+        if (messages.isNotEmpty()) {
+            val lastVisible = messageListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val wasNearBottom = lastVisible < 0 || lastVisible >= messages.lastIndex - 2
+            if (wasNearBottom) messageListState.animateScrollToItem(messages.lastIndex)
+        }
+    }
     suspend fun reactToMessage(message: NovaMessage, emoji: String) {
         try {
             novaRequest("/api/reactions", "POST", JSONObject().put("type",chat.type).put("chatId",chat.id).put("messageId",message.id).put("emoji",emoji), token)
