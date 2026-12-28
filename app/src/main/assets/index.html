@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#17251f"><title>NOVA | فروشگاه من</title>
+<style>
+:root{--bg:#101b18;--panel:#1b2b25;--panel2:#24372f;--gold:#f3bd55;--cream:#f6efd9;--muted:#a9b8a9;--green:#77bd83;--red:#e77c69}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#263d31,#101b18 65%);color:var(--cream);font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+header{height:66px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff16;background:#101b18d9;position:sticky;top:0;z-index:5;backdrop-filter:blur(12px)}
+.brand{font-weight:900;letter-spacing:1px;color:var(--gold);font-size:20px}.brand small{display:block;color:var(--muted);font-size:10px;font-weight:400;letter-spacing:0}
+.stats{display:flex;gap:8px}.stat{background:var(--panel);border:1px solid #ffffff12;border-radius:12px;padding:7px 10px;min-width:75px;text-align:center}.stat b{display:block;color:var(--gold);font-size:15px}.stat span{font-size:10px;color:var(--muted)}
+main{max-width:1100px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px}
+.stage{background:linear-gradient(145deg,#24382e,#17251f);border:1px solid #ffffff16;border-radius:20px;overflow:hidden;box-shadow:0 20px 60px #0005;position:relative}
+.stage-top{padding:13px 16px;display:flex;align-items:center;justify-content:space-between}.stage-top strong{font-size:14px}.tag{font-size:11px;color:var(--green);background:#77bd831c;padding:6px 9px;border-radius:20px}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1.55;background:linear-gradient(#8eb9a0 0 42%,#c7c2a0 42% 100%);touch-action:manipulation}
+.hint{padding:10px 14px;color:var(--muted);font-size:11px;border-top:1px solid #ffffff12}
+.side{display:flex;flex-direction:column;gap:12px}.card{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid #ffffff15;border-radius:17px;padding:14px;box-shadow:0 10px 30px #0002}.card h3{margin:0 0 12px;font-size:14px}.actions{display:grid;gap:8px}
+button{border:0;border-radius:12px;padding:12px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;color:#17221b;background:var(--gold);transition:transform .12s,filter .12s;box-shadow:0 4px 0 #b9822c}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b9822c}button.secondary{background:#365346;color:var(--cream);box-shadow:0 4px 0 #20382c}button:disabled{opacity:.42;filter:grayscale(1);cursor:not-allowed}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:8px 0;border-bottom:1px solid #ffffff10}.row:last-child{border:0}.row span{color:var(--muted)}.row b{color:var(--cream)}
+.progress{height:7px;background:#0e1814;border-radius:10px;overflow:hidden;margin-top:8px}.progress i{display:block;height:100%;background:var(--green);width:0;transition:width .3s}
+.log{font-size:11px;line-height:1.9;color:var(--muted);max-height:120px;overflow:auto}.log div{border-bottom:1px solid #ffffff0d;padding:3px 0}
+.toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,20px);background:#f3bd55;color:#17221b;padding:11px 16px;border-radius:12px;font-size:12px;font-weight:bold;opacity:0;pointer-events:none;transition:.25s;z-index:10}.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:760px){header{height:auto;align-items:flex-start;gap:8px;flex-direction:column}.stats{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}main{grid-template-columns:1fr;padding:10px}.side{display:grid;grid-template-columns:1fr 1fr}.side .card:last-child{grid-column:1/-1}.stage-top{padding:10px 12px}canvas{aspect-ratio:1.15}}
+@media(max-width:420px){.side{grid-template-columns:1fr}.side .card:last-child{grid-column:auto}.stat{min-width:0}}
+</style></head>
+<body>
+<header><div class="brand">NOVA <small>مدیر فروشگاه کوچک تو</small></div><div class="stats">
+<div class="stat"><b id="money">۲٬۵۰۰</b><span>سکه</span></div><div class="stat"><b id="day">۱</b><span>روز کاری</span></div><div class="stat"><b id="customers">۰</b><span>مشتری امروز</span></div></div></header>
+<main><section class="stage"><div class="stage-top"><strong>🏪 فروشگاه محله</strong><span class="tag" id="status">● فروشگاه باز است</span></div><canvas id="shop" width="900" height="580"></canvas><div class="hint">برای دیدن فروشگاه، روی قفسه‌ها و مشتری‌ها لمس کن. با دکمه‌ها فروشگاهت را گسترش بده.</div></section>
+<aside class="side"><section class="card"><h3>🛠 مدیریت فروشگاه</h3><div class="actions"><button id="restock">📦 خرید موجودی — ۲۵۰ سکه</button><button id="shelf" class="secondary">＋ خرید قفسه — ۵۰۰ سکه</button><button id="upgrade" class="secondary">✨ ارتقای فروشگاه — ۱٬۰۰۰ سکه</button><button id="employee" class="secondary">🧑‍💼 استخدام فروشنده — ۷۵۰ سکه</button><button id="delivery" class="secondary">🚚 سفارش عمده کالا — ۴۰۰ سکه</button><button id="priceDown" class="secondary">➖ کاهش قیمت فروش</button><button id="priceUp" class="secondary">➕ افزایش قیمت فروش</button><button id="close" class="secondary">🌙 پایان روز و دریافت گزارش</button></div></section>
+<section class="card"><h3>🛒 انبار کالاها</h3><div class="row"><span>🥖 نان</span><b id="breadStock">۰</b></div><button class="secondary" id="breadOrder">سفارش ۵ عدد — ۱۲۰ سکه</button><div class="row"><span>🥤 نوشیدنی</span><b id="drinkStock">۰</b></div><button class="secondary" id="drinkOrder">سفارش ۵ عدد — ۱۵۰ سکه</button><div class="row"><span>🍪 تنقلات</span><b id="snackStock">۰</b></div><button class="secondary" id="snackOrder">سفارش ۵ عدد — ۱۸۰ سکه</button></section><section class="card"><h3>📊 وضعیت کسب‌وکار</h3><div class="row"><span>موجودی کالا</span><b id="stock">۱۲ / ۱۲</b></div><div class="row"><span>تعداد قفسه</span><b id="shelves">۲</b></div><div class="row"><span>کارمندها</span><b id="employees">۰</b></div><div class="row"><span>اعتبار فروشگاه</span><b id="rating">⭐ ۱</b></div><div class="row"><span>قیمت هر کالا</span><b id="price">۴۵</b></div><div class="row"><span>درآمد امروز</span><b id="income">۰</b></div><div class="progress"><i id="bar"></i></div></section>
+<section class="card"><h3>🧾 اتفاقات فروشگاه</h3><div class="log" id="log"><div>به فروشگاه خودت خوش آمدی!</div><div>قفسه‌ها را پر کن و منتظر مشتری‌ها باش.</div></div></section></aside></main><div class="toast" id="toast"></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),canvas=$('shop'),ctx=canvas.getContext('2d');
+const fa=n=>Math.floor(n).toLocaleString('fa-IR');
+let saved;try{saved=JSON.parse(localStorage.getItem('nova-shop-save')||'null')}catch{}
+let s=saved||{money:2500,day:1,customers:0,stock:12,maxStock:12,shelves:2,rating:1,income:0,open:true,upgrade:0,people:[]};
+if(s.employees==null)s.employees=0;if(s.deliveries==null)s.deliveries=0;if(s.price==null)s.price=45;if(!s.products)s.products={bread:4,drink:4,snack:4};s.stock=s.products.bread+s.products.drink+s.products.snack;let tick=0,lastSpawn=0,toastTimer;
+function save(){localStorage.setItem('nova-shop-save',JSON.stringify(s))}
+function log(t){const d=document.createElement('div');d.textContent='• '+t;$('log').prepend(d);while($('log').children.length>12)$('log').lastChild.remove()}
+function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1900)}
+function ui(){$('money').textContent=fa(s.money);$('day').textContent=fa(s.day);$('customers').textContent=fa(s.customers);$('stock').textContent=fa(s.stock)+' / '+fa(s.maxStock);$('shelves').textContent=fa(s.shelves);$('employees').textContent=fa(s.employees);$('rating').textContent='⭐ '+fa(s.rating);$('income').textContent=fa(s.income);$('price').textContent=fa(s.price)+' سکه';$('breadStock').textContent=fa(s.products.bread);$('drinkStock').textContent=fa(s.products.drink);$('snackStock').textContent=fa(s.products.snack);$('breadOrder').disabled=!s.open||s.money<120||s.stock+5>s.maxStock;$('drinkOrder').disabled=!s.open||s.money<150||s.stock+5>s.maxStock;$('snackOrder').disabled=!s.open||s.money<180||s.stock+5>s.maxStock;$('bar').style.width=(s.stock/s.maxStock*100)+'%';$('status').textContent=s.open?'● فروشگاه باز است':'● فروشگاه بسته است';$('restock').disabled=!s.open||s.money<250||s.stock>=s.maxStock;$('shelf').disabled=!s.open||s.money<500;$('upgrade').disabled=!s.open||s.money<1000;$('employee').disabled=!s.open||s.money<750;$('delivery').disabled=!s.open||s.money<400||s.stock>=s.maxStock;$('priceDown').disabled=!s.open||s.price<=20;$('priceUp').disabled=!s.open||s.price>=100}
+function iso(x,y,z){return [450+(x-y)*62,300+(x+y)*31-z]}
+function poly(points,fill,stroke='#26372e'){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}
+function box(x,y,z,w,d,h,top,side1,side2){let a=iso(x,y,z),b=iso(x+w,y,z),c=iso(x+w,y+d,z),e=iso(x,y+d,z),A=iso(x,y,z+h),B=iso(x+w,y,z+h),C=iso(x+w,y+d,z+h),E=iso(x,y+d,z+h);poly([A,B,C,E],top);poly([E,C,c,e],side1);poly([B,C,c,b],side2)}
+function draw(){ctx.clearRect(0,0,900,580);ctx.fillStyle='#9dc4a9';ctx.fillRect(0,0,900,240);ctx.fillStyle='#d0c8a7';ctx.fillRect(0,240,900,340);
+for(let i=0;i<6;i++){ctx.fillStyle=i%2?'#8eb59b':'#a7cbb0';ctx.beginPath();ctx.arc(70+i*160,70+(i%2)*30,30,0,Math.PI*2);ctx.fill()}
+poly([iso(-2,-1,0),iso(5,-1,0),iso(5,5,0),iso(-2,5,0)],'#d6c6a0','#8c856c');
+box(-1,-1,0,6,6,18,'#e7d8b8','#bba987','#d0bd99');
+box(-.8,-.8,18,5.6,5.6,8,'#b9d8c6','#789b88','#93b8a2');
+box(-1,-1,26,6,0.12,1,'#6a8b76','#496b57','#557961');
+const goods=[{key:'bread',color:'#e6b94f',side:'#b98735'},{key:'drink',color:'#77a9bc',side:'#477c91'},{key:'snack',color:'#d96f55',side:'#a94f3e'}];for(let i=0;i<s.shelves;i++){let x=-.4+(i%3)*1.75,y=.2+Math.floor(i/3)*1.5;box(x,y,0,1.1,.65,36,'#b98552','#805735','#9a6b40');goods.forEach((g,gi)=>{let qty=s.products[g.key]||0,visible=Math.min(4,Math.ceil(qty/Math.max(1,s.shelves)));for(let k=0;k<visible;k++){let xx=x+.08+k*.24,zz=8+gi*9;box(xx,y-.04,zz,.18,.2,7,g.color,g.side,'#9b774e')}})}
+box(1.7,-.85,0,1.1,.7,24,'#c7d8d0','#78988a','#9cb5a9');box(1.8,-.9,25,.9,.1,1,'#e9eee2','#9aada2','#bac9bf');
+box(-.9,4.1,0,1.1,.7,22,'#bb8754','#805735','#9a6b40');
+s.people.forEach(p=>{let [x,y]=iso(p.x,p.y,0);ctx.fillStyle='#0003';ctx.beginPath();ctx.ellipse(x,y+5,13,6,0,0,7);ctx.fill();ctx.fillStyle=p.color;ctx.fillRect(x-9,y-27,18,24);ctx.fillStyle='#e9c29a';ctx.beginPath();ctx.arc(x,y-34,9,0,7);ctx.fill();ctx.fillStyle='#29352e';ctx.fillRect(x-8,y-42,16,5)});
+ctx.fillStyle='#24372f';ctx.font='bold 17px Tahoma';ctx.fillText('NOVA MARKET',35,35)}
+function spawn(){if(!s.open||s.stock<=0||s.people.length>=7)return;let keys=['bread','drink','snack'].filter(k=>s.products[k]>0);if(!keys.length)return;let product=keys[Math.floor(Math.random()*keys.length)];let p={x:-.9,y:4.7,tx:-.25+Math.random()*2.2,ty:.2+Math.random()*2.1,product,color:['#e17b65','#638fb2','#d5a44b','#9279ad'][Math.floor(Math.random()*4)],phase:'browse',life:0};s.people.push(p)}
+function step(){tick++;if(s.open&&tick-lastSpawn>Math.max(105,220-s.employees*13)){spawn();lastSpawn=tick}for(let i=s.people.length-1;i>=0;i--){let p=s.people[i];p.life++;let dx=p.tx-p.x,dy=p.ty-p.y,dist=Math.hypot(dx,dy);if(dist>.045){p.x+=dx/dist*.018;p.y+=dy/dist*.018}else if(p.phase==='browse'){p.phase='checkout';p.tx=1.8;p.ty=-.35}else if(p.phase==='checkout'){if(s.open&&s.products[p.product]>0){s.products[p.product]--;s.stock--;let earned=s.price+s.upgrade*8+s.employees*12;s.money+=earned;s.income+=earned;s.customers++;log('یک مشتری '+({bread:'نان',drink:'نوشیدنی',snack:'تنقلات'}[p.product])+' خرید؛ '+fa(earned)+' سکه درآمد.');if(s.customers%5===0)toast('۵ خرید جدید ثبت شد');save();ui()}p.phase='exit';p.tx=-1.1;p.ty=5.1}else if(p.phase==='exit'){s.people.splice(i,1)}}draw();requestAnimationFrame(step)}
+$('restock').onclick=()=>{if(s.money<250||s.stock>=s.maxStock)return;s.money-=250;let amount=Math.min(8,s.maxStock-s.stock),each=Math.floor(amount/3),extra=amount%3;s.products.bread+=each+(extra>0?1:0);s.products.drink+=each+(extra>1?1:0);s.products.snack+=each;s.stock+=amount;log(amount+' واحد کالا بین سه گروه انبار تقسیم شد.');ui();save()};
+$('shelf').onclick=()=>{if(s.money<500)return;s.money-=500;s.shelves++;s.maxStock+=6;log('یک قفسه جدید خریدی؛ ظرفیت انبار بیشتر شد.');ui();save()};
+$('upgrade').onclick=()=>{if(s.money<1000)return;s.money-=1000;s.upgrade++;s.rating++;log('فروشگاه ارتقا یافت؛ درآمد هر خرید بیشتر شد.');ui();save()};
+$('employee').onclick=()=>{if(s.money<750)return;s.money-=750;s.employees++;log('یک فروشنده استخدام شد؛ از این به بعد هر چرخه فروش درآمد اضافه می‌گیری.');toast('فروشنده استخدام شد');ui();save()};
+$('delivery').onclick=()=>{if(s.money<400||s.stock>=s.maxStock)return;s.money-=400;let amount=Math.min(14,s.maxStock-s.stock),each=Math.floor(amount/3),extra=amount%3;s.products.bread+=each+(extra>0?1:0);s.products.drink+=each+(extra>1?1:0);s.products.snack+=each;s.stock+=amount;s.deliveries++;log('محموله عمده '+fa(amount)+' واحدی بین گروه‌های کالا تقسیم شد.');toast('سفارش تحویل شد');ui();save()};
+$('priceDown').onclick=()=>{if(s.price<=20)return;s.price=Math.max(20,s.price-5);log('قیمت فروش به '+fa(s.price)+' سکه کاهش یافت؛ احتمال خرید بیشتر شد.');ui();save()};
+$('priceUp').onclick=()=>{if(s.price>=100)return;s.price=Math.min(100,s.price+5);log('قیمت فروش به '+fa(s.price)+' سکه افزایش یافت؛ درآمد هر فروش بیشتر شد اما تقاضا کمتر می‌شود.');ui();save()};
+function orderProduct(k,cost,label){if(!s.open||s.money<cost||s.stock+5>s.maxStock)return;s.money-=cost;s.products[k]+=5;s.stock+=5;log('۵ عدد '+label+' به انبار اضافه شد.');toast('سفارش '+label+' رسید');ui();save()}
+$('breadOrder').onclick=()=>orderProduct('bread',120,'نان');$('drinkOrder').onclick=()=>orderProduct('drink',150,'نوشیدنی');$('snackOrder').onclick=()=>orderProduct('snack',180,'تنقلات');
+$('close').onclick=()=>{if(!s.open){s.day++;s.open=true;s.customers=0;s.income=0;s.people=[];let wages=s.employees*35;s.money=Math.max(0,s.money-wages);log('روز جدید آغاز شد؛ دستمزد کارمندها: '+fa(wages)+' سکه.');toast('فروشگاه دوباره باز شد');}else{s.open=false;s.people=[];let bonus=Math.floor(s.income*.1);s.money+=bonus;log('روز تمام شد؛ درآمد '+fa(s.income)+' سکه و پاداش '+fa(bonus)+' سکه.');toast('گزارش روزانه ثبت شد');}ui();save()};
+canvas.addEventListener('click',e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;if(y>210&&y<490)toast('برای مدیریت قفسه‌ها از پنل کناری استفاده کن.')});
+ui();draw();requestAnimationFrame(step);
+})();
+</script></body></html>
