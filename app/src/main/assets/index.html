@@ -40,7 +40,7 @@ function spawnShopper(){
  shoppers.push({x:-3.8,y:2.8,path:stops,step:0,speed:.72+Math.random()*.32,walk:0,bag:null,color:['#b96c57','#567eaa','#d1a34d','#6d8e72','#9b78a8'][Math.floor(Math.random()*5)]});
 }
 function serveShopper(c,stop){
- if(stop.kind==='shelf'&&!c.bag){
+ if(stop.kind==='shelf'&&!c.bag&&s.objects.some(o=>o.type==='counter')){
   const choices=stop.shelf==='fridge'?['drink','dairy']:['bread','dairy'];
   const stocked=choices.filter(p=>s.inventory[p]>0);
   if(stocked.length){const product=stocked[Math.floor(Math.random()*stocked.length)];s.inventory[product]--;c.bag=product;log('مشتری یک '+({bread:'نان',dairy:'لبنیات',drink:'نوشیدنی'}[product])+' برداشت.')}
@@ -97,7 +97,7 @@ cv.addEventListener('pointerup',()=>{if(drag){if(drag.moved){save();msg('مکا�
 function rotate(){let o=s.objects.find(a=>a.id===s.selected);if(!o)return;o.rot=(o.rot+1)%2;save();draw()}
 $('rotate').onclick=rotate;$('remove').onclick=()=>{let n=s.objects.findIndex(o=>o.id===s.selected);if(n<0)return;let o=s.objects.splice(n,1)[0];s.money+=Math.floor(defs[o.type].price*.35);s.selected=null;save();ui();draw();msg('وسیله فروخته شد؛ ۳۵٪ قیمت برگشت')};
 $('upgrade').onclick=()=>{let c=1200+s.upgrade*1600;if(s.money<c)return;s.money-=c;s.upgrade++;s.rep++;save();ui();draw();msg('فروشگاه ارتقا یافت')};
-$('closeDay').onclick=()=>{let produced=[];for(const [machine,raw,product,rate,label] of [['bakery','bread','bread',3,'نان'],['dairy','snack','dairy',2,'لبنیات'],['drinkplant','drink','drink',3,'نوشیدنی']]){if(s.objects.some(o=>o.type===machine)&&s.products[raw]>=rate){s.products[raw]-=rate;s.inventory[product]+=rate*2;produced.push(label+' '+fa(rate*2)+' واحد')}}let shelves=s.objects.filter(o=>['shelf','fridge'].includes(o.type)).length;let demand=Math.max(2,s.upgrade+2+s.stores.length);let sold=0;let shopIncome=s.objects.filter(o=>o.type==='counter').length*20;let branchIncome=s.stores.slice(1).reduce((a,b)=>a+(b.type==='hyper'?420:180),0);let earn=Math.max(50,shopIncome+shelves*12+s.upgrade*80+branchIncome);s.money+=earn;s.income+=earn;s.customers+=demand;s.day++;s.rep++;save();ui();renderCatalog();draw();msg('درآمد روز: '+fa(earn)+' سکه');log('تسویه روز '+fa(s.day-1)+'؛ فروش روزانه در صندوق، شعبه‌ها '+fa(branchIncome)+' سکه. '+(produced.length?'تولید: '+produced.join('، '):'تولیدی انجام نشد.'))};
+$('closeDay').onclick=()=>{let produced=[];for(const [machine,raw,product,rate,label] of [['bakery','bread','bread',3,'نان'],['dairy','snack','dairy',2,'لبنیات'],['drinkplant','drink','drink',3,'نوشیدنی']]){if(s.objects.some(o=>o.type===machine)&&s.products[raw]>=rate){s.products[raw]-=rate;s.inventory[product]+=rate*2;produced.push(label+' '+fa(rate*2)+' واحد')}}let shelves=s.objects.filter(o=>['shelf','fridge'].includes(o.type)).length;let demand=Math.max(2,s.upgrade+2+s.stores.length);let shopIncome=s.objects.filter(o=>o.type==='counter').length*20;let branchIncome=s.stores.slice(1).reduce((a,b)=>a+(b.type==='hyper'?420:180),0);let earn=Math.max(50,shopIncome+shelves*12+s.upgrade*80+branchIncome);s.money+=earn;s.income+=earn;s.customers+=demand;s.day++;s.rep++;save();ui();renderCatalog();draw();msg('درآمد روز: '+fa(earn)+' سکه');log('تسویه روز '+fa(s.day-1)+'؛ فروش‌ها هنگام عبور مشتری از صندوق ثبت شدند، شعبه‌ها '+fa(branchIncome)+' سکه. '+(produced.length?'تولید: '+produced.join('، '):'تولیدی انجام نشد.'))};
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;renderCatalog()});
 ui();resize();save();requestAnimationFrame(animateShoppers);
 })();
